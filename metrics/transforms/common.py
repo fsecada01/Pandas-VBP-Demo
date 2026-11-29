@@ -125,8 +125,15 @@ def complete_sum(
     parts = []
     for col in cols:
         sub = d.dropna(subset=[col])
-        if sub.duplicated(keys + ["geo"]).any():
-            raise ValueError(f"duplicate geo within a {keys} group for {col}")
+        dup = sub[sub.duplicated(keys + ["geo"], keep=False)]
+        if not dup.empty:
+            seen = sorted(
+                {tuple(r) for r in dup[keys + ["geo"]].itertuples(index=False)}
+            )[:5]
+            raise ValueError(
+                f"{col}: a unit appears twice in a {keys} group "
+                f"(source data problem), e.g. {seen}"
+            )
         g = sub.groupby(keys)
         part = pd.DataFrame({col: g[col].sum(), "_n": g["geo"].nunique()})
         parts.append(part[col].where(part["_n"] == len(units)).to_frame())

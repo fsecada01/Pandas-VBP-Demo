@@ -94,22 +94,26 @@ _NAME_MMDDYYYY = re.compile(r"(?<!\d)(\d{2})(\d{2})(\d{4})(?!\d)")
 def _release_date(name: str) -> date | None:
     """Release date a file name carries ('october-2026', '02052026'), if any."""
     low = name.lower()
+    found: list[date] = []
     try:
-        if m := _NAME_MONTH_YEAR.search(low):
-            return date(int(m.group(2)), _MONTHS[m.group(1)], 1)
-        if m := _NAME_MMDDYYYY.search(low):
-            return date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+        for m in _NAME_MONTH_YEAR.finditer(low):
+            found.append(date(int(m.group(2)), _MONTHS[m.group(1)], 1))
+        for m in _NAME_MMDDYYYY.finditer(low):
+            found.append(
+                date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+            )
     except ValueError:  # e.g. digits that are not a calendar date
         return None
-    return None
+    return max(found, default=None)  # a range in a name ends at its latest
 
 
 def _latest(root: Path, pattern: str) -> Path:
     """The most recent raw file matching ``pattern``.
 
     Names sort wrongly across releases ('october' < 'september'), so when
-    every candidate carries a release date in its name, that decides. If any
-    does not, the download time decides instead.
+    every candidate carries a release date in its name, that decides. When
+    none does, the download time decides. A mix of dated and undated names
+    cannot be ordered safely, so the step stops and says so.
     """
     files = list(root.glob(pattern))
     if not files:
@@ -121,6 +125,12 @@ def _latest(root: Path, pattern: str) -> Path:
         return max(
             zip(dates, files, strict=True), key=lambda t: (t[0], t[1].name)
         )[1]
+    if any(d is not None for d in dates):
+        raise StepSkipped(
+            f"cannot tell which of {sorted(f.name for f in files)} is newest: "
+            "some names carry a release date and some do not; remove the "
+            "stale file(s) from data/raw and rebuild"
+        )
     return max(files, key=lambda f: (f.stat().st_mtime, f.name))
 
 

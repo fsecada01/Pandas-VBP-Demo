@@ -268,14 +268,26 @@ def test_latest_reads_mmddyyyy_dates_and_year_rollover(tmp_path):
     )
 
 
-def test_latest_falls_back_to_download_time_when_a_name_has_no_date(tmp_path):
+def test_latest_uses_download_time_when_no_name_has_a_date(tmp_path):
     _touch(tmp_path / "pi__old.csv", 1_000)
-    _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 2_000)
     _touch(tmp_path / "pi__newest-download.csv", 3_000)
     assert (
         pipeline._latest(tmp_path, "pi__*.csv").name
         == "pi__newest-download.csv"
     )
+
+
+def test_latest_dates_a_name_by_the_end_of_a_range(tmp_path):
+    _touch(tmp_path / "pi__data-june-2020-december-2025.csv", 1_000)
+    _touch(tmp_path / "pi__data-march-2024-release.csv", 2_000)
+    assert "december-2025" in pipeline._latest(tmp_path, "pi__*.csv").name
+
+
+def test_latest_stops_when_dated_and_undated_names_are_mixed(tmp_path):
+    _touch(tmp_path / "pi__old.csv", 1_000)
+    _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 2_000)
+    with pytest.raises(pipeline.StepSkipped, match="cannot tell"):
+        pipeline._latest(tmp_path, "pi__*.csv")
 
 
 def _acs_dir(tmp_path, states):

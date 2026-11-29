@@ -119,7 +119,8 @@ def national_totals(df: pd.DataFrame) -> pd.DataFrame:
     grp = common.complete_sum(
         df, ["fy", "line"], ["total_computable", "federal_share"]
     )
-    grp = grp.dropna(subset=["total_computable", "federal_share"], how="all")
+    # A national figure needs both its total and its federal share.
+    grp = grp.dropna(subset=["total_computable", "federal_share"], how="any")
     grp["geo"] = "US"
     return grp.reset_index(drop=True)
 
@@ -128,7 +129,10 @@ def add_dsh_total(df: pd.DataFrame) -> pd.DataFrame:
     """Combine inpatient and mental-health DSH into one 'dsh_total' line.
 
     The total exists only where BOTH components are present: adding one
-    component alone would understate it.
+    component alone would understate it. A blank cell counts as absent.
+    CMS reports an explicit 0 where a state has no mental-health DSH (every
+    state has both lines in every FY2014-FY2025 workbook), so a blank means
+    "not reported", not zero.
     """
     dsh = df[df["line"].isin(["dsh_inpatient", "dsh_mental_health"])]
     total = dsh.groupby(["geo", "fy"], as_index=False)[

@@ -513,7 +513,7 @@ def test_complete_sum_judges_each_column_on_its_own(reporting_units):
 def test_complete_sum_refuses_to_double_count(reporting_units):
     reporting_units("TX", "CA")
     df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
-    with pytest.raises(ValueError, match="duplicate"):
+    with pytest.raises(ValueError, match="appears twice"):
         common.complete_sum(df, "y", ["v"])
 
 
@@ -568,3 +568,39 @@ def test_enrollment_national_ignores_territories_as_stand_ins():
         ]
     )
     assert enrollment.national_from_states(df, ["total"]).empty
+
+
+def test_dsh_total_is_withheld_for_a_blank_component_not_zero_filled():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),
+            _fmr("TX", 2020, "dsh_mental_health", np.nan, np.nan),  # blank
+            _fmr("CA", 2020, "dsh_inpatient", 20.0, 12.0),
+            _fmr("CA", 2020, "dsh_mental_health", 0.0, 0.0),  # explicit zero
+        ]
+    )
+    tot = cms64.add_dsh_total(df)
+    tot = tot[tot.line == "dsh_total"].set_index("geo")
+    assert "TX" not in tot.index  # blank means not reported
+    assert tot.loc["CA", "total_computable"] == 20.0  # a real zero counts
+
+
+def test_cms64_national_row_needs_both_total_and_federal_share(
+    reporting_units,
+):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "emergency_hospital", 10.0, np.nan),
+            _fmr("CA", 2020, "emergency_hospital", 20.0, 12.0),
+        ]
+    )
+    # Federal share is missing for TX, so there is no half-filled US row.
+    assert cms64.national_totals(df).empty
+
+
+def test_complete_sum_names_the_duplicated_unit(reporting_units):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
+    with pytest.raises(ValueError, match=r"TX"):
+        common.complete_sum(df, "y", ["v"])
