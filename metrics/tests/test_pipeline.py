@@ -3,6 +3,8 @@
 import csv
 import datetime
 import math
+import os
+import zipfile
 
 import pytest
 
@@ -150,3 +152,167 @@ def test_kff_check_flags_a_gap_population_below_kffs_count(db):
     _seed_gap_pop("TX", 400_000, 450_000, 500_000)  # below KFF's 605,000
     rows = {r["geo"]: r for r in dashboards.kff_validation()}
     assert rows["TX"]["consistent"] is False
+
+
+# ----------------------------------------- national totals need every state
+def test_national_rows_are_withheld_when_states_are_missing(db, sample_raw):
+    """The sample has four states; the real rule needs all 51, so no US row."""
+    pipeline.build_reference()
+    pipeline.build_hcris(sample_raw)
+    pipeline.build_sahie(sample_raw)
+    pipeline.build_gap()
+    us = set(
+        Observation.objects.filter(geo="US").values_list("series", flat=True)
+    )
+    # Cost per uninsured person is a pooled ratio over the never-expanded
+    # states by design, not a national sum, so it is the one US series left.
+    assert us == {"gap.cost_per_uninsured"}
+    assert Observation.objects.filter(
+        series="hcris.charity_scaled", geo="TX"
+    ).exists()  # state rows are unaffected
+    assert "no national total" in BuildLog.objects.get(step="gap").detail
+
+
+def test_national_rows_appear_once_the_sample_is_the_whole_universe(loaded_db):
+    assert Observation.objects.filter(
+        series="sahie.unins_18_64_le138", geo="US"
+    ).exists()
+    assert Observation.objects.filter(
+        series="hcris.total_costs", geo="US"
+    ).exists()
+
+
+# ----------------------------------------------------------- costs step
+def _write_oep(path, year):
+    lines = [
+        "State_Abrvtn,Pltfrm,Cnsmr,Avg_Prm,Avg_Prm_Aftr_APTC",
+        "TX,HC.gov,100,$600 ,$100 ",
+        "CA,SBM,50,$500 ,$90 ",
+    ]
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("oep.csv", chr(10).join(lines) + chr(10))
+
+
+def _seed(series, value):
+    Observation.objects.create(
+        series=series, geo="US", period=datetime.date(2020, 1, 1), value=value
+    )
+
+
+def test_costs_step_is_skipped_and_touches_nothing_without_raw_files(
+    db, tmp_path
+):
+    _seed("prem.ehbs.family.total", 99.0)
+    with pytest.raises(pipeline.StepSkipped):
+        pipeline.build_costs(tmp_path)
+    assert Observation.objects.filter(series="prem.ehbs.family.total").exists()
+
+
+def test_costs_step_replaces_only_the_sources_it_rebuilt(db, tmp_path):
+    costs_dir = tmp_path / "costs"
+    costs_dir.mkdir()
+    _write_oep(costs_dir / "oep_state_2020.zip", 2020)
+    _seed("prem.ehbs.family.total", 99.0)  # EHBS file is not cached
+    _seed("prem.nhe.per_capita", 7.0)  # nor is the NHE zip
+    _seed("prem.oep.avg_premium", -1.0)  # stale, must be replaced
+    pipeline.build_costs(tmp_path)
+    assert (
+        Observation.objects.get(series="prem.ehbs.family.total").value == 99.0
+    )
+    assert Observation.objects.get(series="prem.nhe.per_capita").value == 7.0
+    oep = Observation.objects.filter(series="prem.oep.avg_premium", geo="TX")
+    assert [o.value for o in oep] == [600.0]
+    assert not Observation.objects.filter(
+        series="prem.oep.avg_premium", value=-1.0
+    ).exists()
+    assert Observation.objects.filter(series="prem.benchmark").exists()
+    assert "OEP 2020-2020" in BuildLog.objects.get(step="costs").detail
+
+
+def test_ehbs_files_are_found_by_year_not_hard_coded(tmp_path):
+    for name in (
+        "ehbs_2025_section01.xlsx",
+        "ehbs_2025_section06.xlsx",
+        "ehbs_2027_section01.xlsx",  # no section 06 yet: not usable
+        "ehbs_2026_section01.xlsx",
+        "ehbs_2026_section06.xlsx",
+    ):
+        (tmp_path / name).touch()
+    year, sec1, sec6 = pipeline._latest_ehbs(tmp_path)
+    assert (year, sec1.name, sec6.name) == (
+        2026,
+        "ehbs_2026_section01.xlsx",
+        "ehbs_2026_section06.xlsx",
+    )
+    assert pipeline._latest_ehbs(tmp_path / "missing") is None
+
+
+# ----------------------------------------------------- latest raw release
+def _touch(path, mtime):
+    path.touch()
+    os.utime(path, (mtime, mtime))
+
+
+def test_latest_picks_the_newest_release_not_the_last_name(tmp_path):
+    # Alphabetically 'september' > 'october', but October is the newer release.
+    _touch(tmp_path / "pi__pi-dataset-september-2026-release.csv", 2_000)
+    _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 1_000)
+    assert "october" in pipeline._latest(tmp_path, "pi__*.csv").name
+
+
+def test_latest_reads_mmddyyyy_dates_and_year_rollover(tmp_path):
+    _touch(tmp_path / "new_adult__group-12012025.csv", 2_000)
+    _touch(tmp_path / "new_adult__group-02052026.csv", 1_000)
+    assert pipeline._latest(tmp_path, "new_adult__*.csv").name.endswith(
+        "02052026.csv"
+    )
+
+
+def test_latest_falls_back_to_download_time_when_a_name_has_no_date(tmp_path):
+    _touch(tmp_path / "pi__old.csv", 1_000)
+    _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 2_000)
+    _touch(tmp_path / "pi__newest-download.csv", 3_000)
+    assert (
+        pipeline._latest(tmp_path, "pi__*.csv").name
+        == "pi__newest-download.csv"
+    )
+
+
+def _acs_dir(tmp_path, states):
+    root = tmp_path / "acs"
+    root.mkdir(parents=True)
+    lines = ["state,B27016_016E,B27016_038E,B27016_060E"]
+    lines += [f"{fips},{a},{b},{c}" for fips, a, b, c in states]
+    (root / "b27016_2020.csv").write_text(
+        chr(10).join(lines) + chr(10), encoding="utf-8"
+    )
+    return tmp_path
+
+
+def _acs_us(series):
+    return list(
+        Observation.objects.filter(series=series, geo="US").values_list(
+            "value", flat=True
+        )
+    )
+
+
+def test_acs_national_sum_needs_every_state(db, tmp_path, reporting_units):
+    reporting_units("TX", "CA")
+    both = _acs_dir(tmp_path / "a", [("48", 10, 5, 7), ("06", 20, 6, 8)])
+    pipeline.build_acs(both)
+    assert _acs_us("acs.unins_lt100") == [41.0]  # (10+5) + (20+6)
+    assert _acs_us("acs.unins_100_137") == [15.0]
+
+
+def test_acs_national_sum_withheld_when_a_state_is_missing(
+    db, tmp_path, reporting_units
+):
+    reporting_units("TX", "CA")
+    one = _acs_dir(tmp_path / "b", [("48", 10, 5, 7)])  # CA not in the file
+    pipeline.build_acs(one)
+    assert Observation.objects.filter(
+        series="acs.unins_lt100", geo="TX"
+    ).exists()
+    assert _acs_us("acs.unins_lt100") == []
+    assert _acs_us("acs.unins_100_137") == []

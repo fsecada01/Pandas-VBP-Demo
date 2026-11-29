@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from . import common
 from .common import clean_header, month_start, name_to_abbr, to_number
 
 PI_COLUMNS = {
@@ -28,8 +29,6 @@ PI_COLUMNS = {
     "medicaid and chip child enrollment": "child",
     "total adult medicaid enrollment": "adult",
 }
-
-N_REPORTING_UNITS = 51  # 50 states + DC
 
 
 def clean_pi(raw: pd.DataFrame) -> pd.DataFrame:
@@ -68,13 +67,15 @@ def national_from_states(
     """
     rows = []
     for col in value_cols:
-        sub = states.dropna(subset=[col])
+        sub = states[states["geo"].isin(common.REPORTING_UNITS)].dropna(
+            subset=[col]
+        )
         grp = sub.groupby("period").agg(
             value=(col, "sum"),
             n=("geo", "nunique"),
             prelim=("flag", lambda s: (s == "preliminary").any()),
         )
-        grp = grp[grp["n"] == N_REPORTING_UNITS]
+        grp = grp[grp["n"] == len(common.REPORTING_UNITS)]
         for period, r in grp.iterrows():
             rows.append(
                 {

@@ -36,6 +36,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import common
+
 FIRST_GAP_YEAR = 2014  # the first year any state's expansion was in effect
 
 
@@ -110,13 +112,23 @@ def estimate_gap(
 
 
 def national_gap(state_est: pd.DataFrame) -> pd.DataFrame:
-    """Sum states; margins of error combine in quadrature."""
-    grp = state_est.groupby("year").agg(
+    """Sum states; margins of error combine in quadrature.
+
+    A year is published only when all 51 units have an estimate for it; a
+    partial sum would understate the national gap.
+    """
+    d = state_est[state_est["geo"].isin(common.REPORTING_UNITS)].dropna(
+        subset=["pop", "pop_moe"]
+    )
+    grp = d.groupby("year").agg(
         pop=("pop", "sum"),
         pop_moe_sq=("pop_moe", lambda s: float(np.sqrt((s**2).sum()))),
         c_low=("c_low", "first"),
         c_high=("c_high", "first"),
+        n_units=("geo", "nunique"),
     )
+    grp = grp[grp["n_units"] == len(common.REPORTING_UNITS)]
+    grp = grp.drop(columns="n_units")
     grp = grp.rename(columns={"pop_moe_sq": "pop_moe"}).reset_index()
     grp["geo"] = "US"
     return _finish(grp)

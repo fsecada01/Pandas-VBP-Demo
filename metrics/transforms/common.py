@@ -30,6 +30,11 @@ FIPS = {
     "54": "WV", "55": "WI", "56": "WY",
 }  # fmt: skip
 
+# The 50 states + DC: the units every national or pooled total must cover.
+STATES = frozenset(FIPS.values())
+# Looked up at call time, so a test with a small fixture can narrow it.
+REPORTING_UNITS = STATES
+
 
 @lru_cache(maxsize=1)
 def expansion_reference() -> pd.DataFrame:
@@ -97,3 +102,35 @@ def expansion_in_effect(
 ) -> bool:
     """True if the state's expansion took effect on or before ``when``."""
     return bool(pd.notna(effective) and effective <= when)
+
+
+def complete_sum(
+    df: pd.DataFrame, by: str | list[str], cols: list[str]
+) -> pd.DataFrame:
+    """Sum ``cols`` per ``by`` group, only where EVERY reporting unit reports.
+
+    ``df`` needs a ``geo`` column. A group's total for a column is published
+    only when each unit in ``REPORTING_UNITS`` has a value for it. A partial
+    sum would look like a real drop, so an incomplete group gets NaN (the
+    caller leaves it out) rather than an understated number. Rows for
+    anything that is not a reporting unit (territories, a "US" row) are
+    ignored. Each column is judged on its own.
+
+    Raises ``ValueError`` if a unit appears twice in a group, because that
+    would double count silently.
+    """
+    keys = [by] if isinstance(by, str) else list(by)
+    units = REPORTING_UNITS
+    d = df[df["geo"].isin(units)]
+    parts = []
+    for col in cols:
+        sub = d.dropna(subset=[col])
+        if sub.duplicated(keys + ["geo"]).any():
+            raise ValueError(f"duplicate geo within a {keys} group for {col}")
+        g = sub.groupby(keys)
+        part = pd.DataFrame({col: g[col].sum(), "_n": g["geo"].nunique()})
+        parts.append(part[col].where(part["_n"] == len(units)).to_frame())
+    out = parts[0]
+    for part in parts[1:]:
+        out = out.join(part, how="outer")
+    return out.reset_index()
