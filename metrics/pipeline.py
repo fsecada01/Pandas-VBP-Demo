@@ -10,6 +10,7 @@ whole build.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import zipfile
 from datetime import date
@@ -75,18 +76,19 @@ def log_step(step: str, rows: int, detail: str = "") -> None:
     )
 
 
-_MONTHS = {
-    m: i
-    for i, m in enumerate(
-        (
-            "january february march april may june july august september "
-            "october november december"
-        ).split(),
-        start=1,
-    )
-}
+log = logging.getLogger(__name__)
+
+_FULL_MONTHS = (
+    "january february march april may june july august september "
+    "october november december"
+).split()
+_MONTHS = {m: i for i, m in enumerate(_FULL_MONTHS, start=1)}
+_MONTHS.update({m[:3]: i for m, i in list(_MONTHS.items())})  # jan, oct, ...
+_MONTHS["sept"] = 9
+# Longest first, so 'september' is not read as 'sep' + 'tember'.
+_MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _NAME_MONTH_YEAR = re.compile(
-    r"(?<![a-z])(" + "|".join(_MONTHS) + r")[-_ ]+(\d{4})(?!\d)"
+    r"(?<![a-z])(" + _MONTH_NAMES + r")[-_ ]+(\d{4})(?!\d)"
 )
 _NAME_MMDDYYYY = re.compile(r"(?<!\d)(\d{2})(\d{2})(\d{4})(?!\d)")
 
@@ -127,6 +129,15 @@ def _latest(root: Path, pattern: str) -> Path:
     dates = [_release_date(f.name) for f in files]
     dated = [(d, f) for d, f in zip(dates, files, strict=True) if d]
     if dated:
+        undated = sorted(
+            f.name for d, f in zip(dates, files, strict=True) if d is None
+        )
+        if undated:
+            log.warning(
+                "ignoring undated raw file(s) %s; choosing by release date "
+                "in the name among the rest",
+                undated,
+            )
         return max(dated, key=lambda t: (t[0], t[1].name))[1]
     return max(files, key=lambda f: (f.stat().st_mtime, f.name))
 
@@ -412,9 +423,7 @@ def _ehbs_orphans(root: Path) -> list[str]:
     """Notes for EHBS years where only one of the two section files exists."""
     s1 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section01.xlsx")}
     s6 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section06.xlsx")}
-    return [
-        f"EHBS {y} skipped (needs both section files)" for y in sorted(s1 ^ s6)
-    ]
+    return [f"EHBS {y} (needs both section files)" for y in sorted(s1 ^ s6)]
 
 
 def build_costs(raw_root: Path) -> int:
@@ -428,8 +437,7 @@ def build_costs(raw_root: Path) -> int:
     rows: list[Observation] = []
     prefixes: list[str] = []  # series families rebuilt in this run
     built: list[str] = []
-    for note in _ehbs_orphans(root):
-        built.append(note)  # surfaced in the build log, not silent
+    skipped = _ehbs_orphans(root)  # surfaced in the build log, not silent
     ehbs = _latest_ehbs(root)
     if ehbs:
         year, sec1, sec6 = ehbs
@@ -497,7 +505,10 @@ def build_costs(raw_root: Path) -> int:
     prefixes.append("prem.benchmark")
     built.append("KFF benchmark")
     n = replace_series(prefixes, rows)
-    log_step("costs", n, ", ".join(built))
+    detail = ", ".join(built)
+    if skipped:
+        detail += "; skipped: " + ", ".join(skipped)
+    log_step("costs", n, detail)
     return n
 
 

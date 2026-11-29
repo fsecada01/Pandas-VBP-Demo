@@ -624,3 +624,29 @@ def test_dsh_total_is_not_fooled_by_a_repeated_component():
     )
     with pytest.raises(common.DuplicateUnitError):
         cms64.add_dsh_total(df)
+
+
+def test_complete_sum_catches_a_repeated_unit_with_one_blank_copy(
+    reporting_units,
+):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame(
+        {"geo": ["TX", "TX", "CA"], "y": 2020, "v": [np.nan, 5.0, 1.0]}
+    )
+    with pytest.raises(common.DuplicateUnitError, match="TX"):
+        common.complete_sum(df, "y", ["v"])  # the NaN copy must not hide it
+
+
+def test_dsh_total_row_needs_both_its_figures():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, np.nan),
+            _fmr("TX", 2020, "dsh_mental_health", 5.0, 3.0),
+            _fmr("CA", 2020, "dsh_inpatient", 20.0, 12.0),
+            _fmr("CA", 2020, "dsh_mental_health", 8.0, 4.0),
+        ]
+    )
+    tot = cms64.add_dsh_total(df)
+    tot = tot[tot.line == "dsh_total"].set_index("geo")
+    assert "TX" not in tot.index  # federal share is missing for one component
+    assert tot.loc["CA", "federal_share"] == 16.0

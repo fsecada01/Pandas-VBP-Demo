@@ -140,8 +140,9 @@ def add_dsh_total(df: pd.DataFrame) -> pd.DataFrame:
     total = dsh.groupby(["geo", "fy"], as_index=False)[
         ["total_computable", "federal_share"]
     ].sum(min_count=2)
+    # Like the national rows, a DSH total needs both its figures.
     total = total.dropna(
-        subset=["total_computable", "federal_share"], how="all"
+        subset=["total_computable", "federal_share"], how="any"
     )
     total["line"] = "dsh_total"
     return pd.concat([df, total], ignore_index=True)
