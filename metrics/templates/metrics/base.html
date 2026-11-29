@@ -43,7 +43,8 @@
   {% if not has_data and nav != 'methods' %}
   <div class="notice">
     <p>No processed data is loaded yet. Build it with:</p>
-    <pre>uv run python manage.py migrate
+    <pre>export DJANGO_DEBUG=1   # local development; PowerShell: $env:DJANGO_DEBUG = "1"
+uv run python manage.py migrate
 uv run python manage.py fetch_enrollment
 uv run python manage.py fetch_cms64
 uv run python manage.py fetch_hcris

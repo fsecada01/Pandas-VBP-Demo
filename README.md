@@ -12,6 +12,7 @@ Pages: Overview, Coverage, Spending, Premiums, Methods, and `/state/<ABBR>/`.
 ## Run it
 
 ```bash
+export DJANGO_DEBUG=1        # PowerShell: $env:DJANGO_DEBUG = "1"
 uv sync
 uv run python manage.py migrate
 uv run python manage.py fetch_enrollment
@@ -20,13 +21,14 @@ uv run python manage.py fetch_hcris
 uv run python manage.py fetch_sahie
 uv run python manage.py fetch_costs
 uv run python manage.py build_metrics
-DJANGO_DEBUG=1 uv run python manage.py runserver
+uv run python manage.py runserver
 ```
 
-`DJANGO_DEBUG` defaults to off (settings fail closed), so local runs need
-`DJANGO_DEBUG=1`; without it, `runserver` refuses to start until
-`DJANGO_SECRET_KEY` is set. The fetch commands exit non-zero if any download
-fails or returns something that is not the expected file.
+`DJANGO_DEBUG` defaults to off (settings fail closed), so every `manage.py`
+command, not only `runserver`, needs `DJANGO_DEBUG=1` for local work; without
+it the settings refuse to load until `DJANGO_SECRET_KEY` is set. The fetch
+commands exit non-zero if any download fails or returns something that is not
+the expected file.
 
 Downloads are cached in `data/raw/` (gitignored); `build_metrics` writes the
 processed tables to `data/db.sqlite3`. `fetch_acs` is optional: it needs a
