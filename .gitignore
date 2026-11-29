@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django
+*.sqlite3
+*.sqlite3-journal
+staticfiles/
+
+# Local secrets and settings (API keys such as the Census key live here)
+.env
+.env.*
+
+# Data: raw downloads are cached here by the fetch_* commands, never committed
+data/raw/
+data/processed/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
