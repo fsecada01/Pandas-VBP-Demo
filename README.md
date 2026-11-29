@@ -1,9 +1,43 @@
-# Pandas Django demo (being rebuilt)
+# US health coverage and cost dashboard
 
-This repository is being rebuilt as a Django 6 + pandas dashboard on US health
-coverage and cost (pull request #2).
+A public, read-only Django + pandas dashboard of Medicaid/CHIP enrollment and
+ACA expansion status, hospital emergency and uncompensated care spending
+(including an ESTIMATED "Medicaid gap" cost with a low-high range), and health
+plan costs, for the nation and each state, 2012 to today. Every number is
+traced to a public source; anything computed is labeled an estimate and its
+method is on the Methods page and in [docs/DESIGN.md](docs/DESIGN.md).
 
-The original 2019 demo is removed: a Django 2.2 project and Jupyter notebooks
-that transformed Hospital Value Based Purchasing data from healthdata.gov, plus
-the virtualenv that had been committed with it. All of it remains in the git
-history at commit 3891b29.
+Pages: Overview, Coverage, Spending, Premiums, Methods, and `/state/<ABBR>/`.
+
+## Run it
+
+```bash
+uv sync
+uv run python manage.py migrate
+uv run python manage.py fetch_enrollment
+uv run python manage.py fetch_cms64
+uv run python manage.py fetch_hcris
+uv run python manage.py fetch_sahie
+uv run python manage.py fetch_costs
+uv run python manage.py build_metrics
+uv run python manage.py runserver
+```
+
+Downloads are cached in `data/raw/` (gitignored); `build_metrics` writes the
+processed tables to `data/db.sqlite3`. `fetch_acs` is optional: it needs a
+free Census API key in the `CENSUS_API_KEY` environment variable and skips
+cleanly without one.
+
+For production set `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY`,
+`DJANGO_ALLOWED_HOSTS`, and run `collectstatic`.
+
+## Develop
+
+```bash
+uv run pytest
+uv run ruff check .
+uv run black --check .
+uv run isort --check-only .
+```
+
+Tests run offline against a tiny sample in `metrics/tests/fixtures/raw/`.
