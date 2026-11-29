@@ -1,0 +1,71 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Health metrics{% endblock %} | US Health Coverage and Cost</title>
+  <meta name="description" content="Public, read-only dashboard of Medicaid enrollment, ACA expansion, hospital uncompensated care and health plan costs, 2012 to today, with every estimate labeled and its method shown.">
+  <script>
+    try {
+      var t = localStorage.getItem("hm-theme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230072B2'/%3E%3Cpath d='M3 11l3-4 3 2 4-5' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'metrics/dashboard.css' %}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="{% url 'overview' %}">US Health Coverage &amp; Cost</a>
+    <nav aria-label="Primary">
+      <a href="{% url 'overview' %}"{% if nav == 'overview' %} aria-current="page"{% endif %}>Overview</a>
+      <a href="{% url 'coverage' %}"{% if nav == 'coverage' %} aria-current="page"{% endif %}>Coverage</a>
+      <a href="{% url 'spending' %}"{% if nav == 'spending' %} aria-current="page"{% endif %}>Spending</a>
+      <a href="{% url 'premiums' %}"{% if nav == 'premiums' %} aria-current="page"{% endif %}>Premiums</a>
+      <a href="{% url 'methods' %}"{% if nav == 'methods' %} aria-current="page"{% endif %}>Methods</a>
+    </nav>
+    <button type="button" id="theme-toggle" class="ghost" aria-label="Switch colour theme">Theme</button>
+  </div>
+</header>
+<div class="banner" role="note">
+  <div class="wrap">
+    <strong>Read this first.</strong>
+    Figures labeled <span class="tag est">ESTIMATE</span> were computed by this
+    project, not published by an agency, and each shows a low-high range.
+    Dotted vertical marks show where a data source changed definition; lines
+    never cross them. Missing years are left blank, not filled in.
+    <a href="{% url 'methods' %}">Methods and limits</a>
+  </div>
+</div>
+<main id="main" class="wrap">
+  {% if not has_data and nav != 'methods' %}
+  <div class="notice">
+    <p>No processed data is loaded yet. Build it with:</p>
+    <pre>uv run python manage.py migrate
+uv run python manage.py fetch_enrollment
+uv run python manage.py fetch_cms64
+uv run python manage.py fetch_hcris
+uv run python manage.py fetch_sahie
+uv run python manage.py fetch_costs
+uv run python manage.py build_metrics</pre>
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="site">
+  <div class="wrap">
+    <p>Public data from CMS, the Census Bureau and KFF. Not medical, legal or
+    financial advice. Estimates are approximations; see
+    <a href="{% url 'methods' %}">Methods</a> for what each one does and does
+    not include.{% if last_build %} Data processed {{ last_build|date:"Y-m-d" }}.{% endif %}</p>
+  </div>
+</footer>
+{% if chart_specs %}
+{{ chart_specs|json_script:"chart-data" }}
+<script src="{% static 'plotly.min.js' %}"></script>
+{% endif %}
+<script src="{% static 'metrics/dashboard.js' %}" defer></script>
+</body>
+</html>

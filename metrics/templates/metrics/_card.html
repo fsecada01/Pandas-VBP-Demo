@@ -1,0 +1,9 @@
+{% if c %}
+<section class="card{% if c.estimate %} est{% endif %}" aria-labelledby="t-{{ c.key }}">
+  <h3 id="t-{{ c.key }}">{% if c.estimate %}<span class="tag est">ESTIMATE</span> {% endif %}{{ c.title }}</h3>
+  <div class="chart" data-chart="{{ c.key }}" role="img" aria-label="{% if c.estimate %}Estimate: {% endif %}{{ c.title }}"></div>
+  {% if c.note %}<p class="note">{{ c.note }}</p>{% endif %}
+</section>
+{% else %}
+<section class="card"><p class="note">This series is not available in the loaded data.</p></section>
+{% endif %}

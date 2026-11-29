@@ -1,0 +1,10 @@
+<div class="tilemap" role="group" aria-label="Medicaid expansion status by state">
+  {% for t in tiles %}
+  <a class="tile g-{{ t.group }}" style="grid-column: {{ t.col }}; grid-row: {{ t.row }};" href="{% url 'state' t.abbr %}" title="{{ t.title }}" aria-label="{{ t.title }}">{{ t.abbr }}</a>
+  {% endfor %}
+</div>
+<ul class="legend">
+  <li><span class="sw g-expanded_2014"></span> Expanded by April 2014</li>
+  <li><span class="sw g-expanded_later"></span> Expanded later</li>
+  <li><span class="sw g-not_expanded"></span> Not expanded</li>
+</ul>
