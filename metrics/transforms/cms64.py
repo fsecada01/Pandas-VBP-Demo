@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import common
 from .common import name_to_abbr
 
 LINES = {
@@ -110,19 +111,37 @@ def parse_fmr_workbook(
 
 
 def national_totals(df: pd.DataFrame) -> pd.DataFrame:
-    """Sum the 50 states + DC (territories are excluded for consistency)."""
-    grp = df.groupby(["fy", "line"], as_index=False)[
-        ["total_computable", "federal_share"]
-    ].sum(min_count=1)
+    """Sum the 50 states + DC (territories are excluded for consistency).
+
+    A line-year gets a national total only when all 51 units have it; a
+    missing state would otherwise look like a fall in spending.
+    """
+    grp = common.complete_sum(
+        df, ["fy", "line"], ["total_computable", "federal_share"]
+    )
+    # A national figure needs both its total and its federal share.
+    grp = grp.dropna(subset=["total_computable", "federal_share"], how="any")
     grp["geo"] = "US"
-    return grp
+    return grp.reset_index(drop=True)
 
 
 def add_dsh_total(df: pd.DataFrame) -> pd.DataFrame:
-    """Combine inpatient and mental-health DSH into one 'dsh_total' line."""
+    """Combine inpatient and mental-health DSH into one 'dsh_total' line.
+
+    The total exists only where BOTH components are present: adding one
+    component alone would understate it. A blank cell counts as absent.
+    CMS reports an explicit 0 where a state has no mental-health DSH (every
+    state has both lines in every FY2014-FY2025 workbook), so a blank means
+    "not reported", not zero.
+    """
     dsh = df[df["line"].isin(["dsh_inpatient", "dsh_mental_health"])]
+    # Two rows of one component must not pass for "both components".
+    common.assert_unique(dsh, ["geo", "fy", "line"], "DSH lines")
     total = dsh.groupby(["geo", "fy"], as_index=False)[
         ["total_computable", "federal_share"]
-    ].sum(min_count=1)
+    ].sum(min_count=2)
+    total = total.dropna(
+        subset=["total_computable", "federal_share"], how="all"
+    )
     total["line"] = "dsh_total"
     return pd.concat([df, total], ignore_index=True)

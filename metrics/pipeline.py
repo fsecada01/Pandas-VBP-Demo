@@ -10,6 +10,7 @@ whole build.
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -74,13 +75,60 @@ def log_step(step: str, rows: int, detail: str = "") -> None:
     )
 
 
+_MONTHS = {
+    m: i
+    for i, m in enumerate(
+        (
+            "january february march april may june july august september "
+            "october november december"
+        ).split(),
+        start=1,
+    )
+}
+_NAME_MONTH_YEAR = re.compile(
+    r"(?<![a-z])(" + "|".join(_MONTHS) + r")[-_ ]+(\d{4})(?!\d)"
+)
+_NAME_MMDDYYYY = re.compile(r"(?<!\d)(\d{2})(\d{2})(\d{4})(?!\d)")
+
+
+def _release_date(name: str) -> date | None:
+    """Release date a file name carries ('october-2026', '02052026'), if any."""
+    low = name.lower()
+    found: list[date] = []
+    candidates = [
+        (m.group(2), _MONTHS[m.group(1)], 1)
+        for m in _NAME_MONTH_YEAR.finditer(low)
+    ] + [
+        (m.group(3), m.group(1), m.group(2))
+        for m in _NAME_MMDDYYYY.finditer(low)
+    ]
+    for year, month, day in candidates:
+        try:  # text that looks like a date but is not one is skipped
+            found.append(date(int(year), int(month), int(day)))
+        except ValueError:
+            continue
+    return max(found, default=None)  # a range in a name ends at its latest
+
+
 def _latest(root: Path, pattern: str) -> Path:
-    files = sorted(root.glob(pattern))
+    """The most recent raw file matching ``pattern``.
+
+    Names sort wrongly across releases ('october' < 'september'), so when
+    any candidate carries a release date in its name, the newest dated file
+    wins (undated names are ignored: a date in the name is real evidence,
+    a download time is not). When no name has a date, the download time
+    decides.
+    """
+    files = list(root.glob(pattern))
     if not files:
         raise StepSkipped(
             f"no raw files matching {root / pattern}; run fetch first"
         )
-    return files[-1]
+    dates = [_release_date(f.name) for f in files]
+    dated = [(d, f) for d, f in zip(dates, files, strict=True) if d]
+    if dated:
+        return max(dated, key=lambda t: (t[0], t[1].name))[1]
+    return max(files, key=lambda f: (f.stat().st_mtime, f.name))
 
 
 # ----------------------------------------------------------------- reference
@@ -215,13 +263,20 @@ def build_hcris(raw_root: Path) -> int:
         period = date(int(r.fy), 1, 1)
         for f in fields:
             rows.append(obs(f"hcris.{f}", r.geo, period, getattr(r, f)))
-    # US pooled (ratio-of-sums over the 51 units)
-    us = df.groupby("fy")[
-        ["total_costs", "uncomp_scaled", "charity_scaled", "bad_debt_scaled"]
-    ].sum(min_count=1)
-    for fy, r in us.iterrows():
-        for f, v in r.items():
-            rows.append(obs(f"hcris.{f}", "US", date(int(fy), 1, 1), v))
+    # US pooled (ratio-of-sums over the 51 units); a year with any state
+    # missing is left out rather than understated.
+    us_fields = [
+        "total_costs",
+        "uncomp_scaled",
+        "charity_scaled",
+        "bad_debt_scaled",
+    ]
+    us = common.complete_sum(df, "fy", us_fields)
+    for r in us.itertuples(index=False):
+        for f in us_fields:
+            v = getattr(r, f)
+            if pd.notna(v):
+                rows.append(obs(f"hcris.{f}", "US", date(int(r.fy), 1, 1), v))
     n = replace_series(["hcris."], rows)
     log_step("hcris", n, f"FY{df.fy.min()}-FY{df.fy.max()}")
     return n
@@ -264,21 +319,24 @@ def build_sahie(raw_root: Path) -> int:
                     high=r.uninsured_u65_all + moe,
                 )
             )
-    us = (
-        df.groupby("year")[["uninsured_18_64_le138", "uninsured_u65_all"]]
-        .sum(min_count=1)
-        .reset_index()
+    us = common.complete_sum(
+        df, "year", ["uninsured_18_64_le138", "uninsured_u65_all"]
     )
-    for r in us.itertuples():
+    for r in us.itertuples(index=False):
         period = date(int(r.year), 1, 1)
-        rows.append(
-            obs(
-                "sahie.unins_18_64_le138", "US", period, r.uninsured_18_64_le138
+        if pd.notna(r.uninsured_18_64_le138):
+            rows.append(
+                obs(
+                    "sahie.unins_18_64_le138",
+                    "US",
+                    period,
+                    r.uninsured_18_64_le138,
+                )
             )
-        )
-        rows.append(
-            obs("sahie.unins_u65_all", "US", period, r.uninsured_u65_all)
-        )
+        if pd.notna(r.uninsured_u65_all):
+            rows.append(
+                obs("sahie.unins_u65_all", "US", period, r.uninsured_u65_all)
+            )
     n = replace_series(["sahie."], rows)
     log_step("sahie", n, f"{df.year.min()}-{df.year.max()}")
     return n
@@ -314,38 +372,67 @@ def build_acs(raw_root: Path) -> int:
             rows.append(
                 obs("acs.unins_100_137", geo, date(year, 1, 1), v2, flag=flag)
             )
-        rows.append(
-            obs(
-                "acs.unins_lt100",
-                "US",
-                date(year, 1, 1),
-                below100.sum(),
-                flag=flag,
-            )
+        us = common.complete_sum(
+            pd.DataFrame(
+                {
+                    "geo": d["geo"],
+                    "year": year,
+                    "lt100": below100,
+                    "band": band,
+                }
+            ),
+            "year",
+            ["lt100", "band"],
         )
-        rows.append(
-            obs(
-                "acs.unins_100_137",
-                "US",
-                date(year, 1, 1),
-                band.sum(),
-                flag=flag,
-            )
-        )
+        for series, col in (
+            ("acs.unins_lt100", "lt100"),
+            ("acs.unins_100_137", "band"),
+        ):
+            v = us[col].iloc[0] if not us.empty else None
+            if v is not None and pd.notna(v):
+                rows.append(obs(series, "US", date(year, 1, 1), v, flag=flag))
     n = replace_series(["acs."], rows)
     log_step("acs", n, f"{len(files)} year files")
     return n
 
 
 # --------------------------------------------------------------------- costs
+def _latest_ehbs(root: Path) -> tuple[int, Path, Path] | None:
+    """Newest KFF EHBS year for which both section files are cached."""
+    pairs = []
+    for sec1 in root.glob("ehbs_*_section01.xlsx"):
+        year = sec1.name.split("_")[1]
+        sec6 = root / f"ehbs_{year}_section06.xlsx"
+        if year.isdigit() and sec6.exists():
+            pairs.append((int(year), sec1, sec6))
+    return max(pairs, default=None)
+
+
+def _ehbs_orphans(root: Path) -> list[str]:
+    """Notes for EHBS years where only one of the two section files exists."""
+    s1 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section01.xlsx")}
+    s6 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section06.xlsx")}
+    return [
+        f"EHBS {y} skipped (needs both section files)" for y in sorted(s1 ^ s6)
+    ]
+
+
 def build_costs(raw_root: Path) -> int:
+    """Premium and spending series from the cached cost files.
+
+    Each source replaces only its own series. A source whose raw file is
+    absent keeps what is already in the database, and if no raw cost file is
+    cached at all the step is skipped and nothing is touched.
+    """
     root = raw_root / "costs"
-    rows = []
-    sec1, sec6 = (
-        root / "ehbs_2026_section01.xlsx",
-        root / "ehbs_2026_section06.xlsx",
-    )
-    if sec1.exists() and sec6.exists():
+    rows: list[Observation] = []
+    prefixes: list[str] = []  # series families rebuilt in this run
+    built: list[str] = []
+    for note in _ehbs_orphans(root):
+        built.append(note)  # surfaced in the build log, not silent
+    ehbs = _latest_ehbs(root)
+    if ehbs:
+        year, sec1, sec6 = ehbs
         e = costs.parse_ehbs(sec1, sec6)
         for r in e.itertuples():
             p = date(int(r.year), 1, 1)
@@ -359,6 +446,8 @@ def build_costs(raw_root: Path) -> int:
                             getattr(r, f"{cov}_{part}"),
                         )
                     )
+        prefixes.append("prem.ehbs.")
+        built.append(f"EHBS {year}")
     nhe_zip = root / "nhe_summary.zip"
     if nhe_zip.exists():
         with zipfile.ZipFile(nhe_zip) as zf:
@@ -368,12 +457,17 @@ def build_costs(raw_root: Path) -> int:
             p = date(int(r.year), 1, 1)
             for col in ("total_billions", "per_capita", "pct_gdp"):
                 rows.append(obs(f"prem.nhe.{col}", "US", p, getattr(r, col)))
-    oep_frames = [
-        costs.parse_oep_state_zip(p, int(p.stem.split("_")[-1]))
-        for p in sorted(root.glob("oep_state_*.zip"))
-    ]
-    if oep_frames:
-        oep = pd.concat(oep_frames, ignore_index=True)
+        prefixes.append("prem.nhe.")
+        built.append("NHE tables")
+    oep_files = sorted(root.glob("oep_state_*.zip"))
+    if oep_files:
+        oep = pd.concat(
+            [
+                costs.parse_oep_state_zip(p, int(p.stem.split("_")[-1]))
+                for p in oep_files
+            ],
+            ignore_index=True,
+        )
         for r in oep.itertuples():
             p = date(int(r.year), 1, 1)
             rows.append(obs("prem.oep.avg_premium", r.geo, p, r.avg_premium))
@@ -386,8 +480,12 @@ def build_costs(raw_root: Path) -> int:
             rows.append(
                 obs("prem.oep.after_aptc", "US", p, r.avg_premium_after_aptc)
             )
-    bench = reg_benchmark()
-    for r in bench.itertuples():
+        prefixes.append("prem.oep.")
+        built.append(f"OEP {oep.year.min()}-{oep.year.max()}")
+    if not prefixes:
+        raise StepSkipped("no cost files in data/raw/costs; run fetch_costs")
+    # The KFF benchmark ships with the repo, so it is rebuilt with any run.
+    for r in reg_benchmark().itertuples():
         rows.append(
             obs(
                 "prem.benchmark",
@@ -396,12 +494,10 @@ def build_costs(raw_root: Path) -> int:
                 r.avg_monthly_benchmark_premium_usd,
             )
         )
-    if not rows:
-        raise StepSkipped("no cost files in data/raw/costs; run fetch_costs")
-    n = replace_series(["prem."], rows)
-    log_step(
-        "costs", n, "EHBS 2026, NHE 2024 tables, OEP 2020-2026, KFF benchmark"
-    )
+    prefixes.append("prem.benchmark")
+    built.append("KFF benchmark")
+    n = replace_series(prefixes, rows)
+    log_step("costs", n, ", ".join(built))
     return n
 
 
@@ -491,5 +587,10 @@ def build_gap() -> int:
                 )
             )
     n = replace_series(["gap."], rows)
-    log_step("gap", n, f"{int(nat.year.min())}-{int(nat.year.max())}")
+    span = (
+        f"{int(nat.year.min())}-{int(nat.year.max())}"
+        if not nat.empty
+        else "no national total (not every state reported)"
+    )
+    log_step("gap", n, span)
     return n

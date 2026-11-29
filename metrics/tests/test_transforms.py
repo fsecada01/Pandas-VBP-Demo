@@ -232,7 +232,8 @@ def test_gap_estimate_range_orders_low_mid_high_and_zeroes_expanded():
     assert (est["cost_mid"] <= est["cost_high"]).all()
 
 
-def test_gap_national_margin_combines_in_quadrature():
+def test_gap_national_margin_combines_in_quadrature(reporting_units):
+    reporting_units("TX", "FL", "CA")
     sahie_df, expo, pool = _gap_inputs()
     est = gap.estimate_gap(sahie_df, expo, gap.cost_per_uninsured(pool))
     nat = gap.national_gap(est).set_index("year").loc[2016]
@@ -251,12 +252,15 @@ def test_gap_skips_years_without_a_cost_and_before_2014():
     assert set(est["year"]) == {2016, 2017}  # 2013 absent, never zero
 
 
-def test_partial_year_exposure_scales_population_and_cost_by_hand():
+def test_partial_year_exposure_scales_population_and_cost_by_hand(
+    reporting_units,
+):
     """A state that expands mid-year counts for its unexpanded days only.
 
     MI-like: expansion effective 2014-04-01, so 90 of 365 days are unexpanded.
     TX is the only never-expanded state, so it alone sets the cost per person.
     """
+    reporting_units("MI", "TX")
     mi_exposure = gap.exposure(True, pd.Timestamp("2014-04-01"), 2014)
     assert mi_exposure == pytest.approx(90 / 365)
     sahie_df = pd.DataFrame(
@@ -376,14 +380,15 @@ def test_parse_fmr_rows_takes_first_total_and_federal_columns():
     assert out["emergency_hospital"]["federal_share"] == 60
 
 
-def test_national_totals_and_dsh_combination():
+def test_national_totals_and_dsh_combination(reporting_units):
+    reporting_units("TX", "CA")
     df = pd.DataFrame(
         {
-            "geo": ["TX", "TX", "CA"],
-            "fy": [2020] * 3,
-            "line": ["dsh_inpatient", "dsh_mental_health", "dsh_inpatient"],
-            "total_computable": [10.0, 5.0, 20.0],
-            "federal_share": [6.0, 3.0, 12.0],
+            "geo": ["TX", "TX", "CA", "CA"],
+            "fy": [2020] * 4,
+            "line": ["dsh_inpatient", "dsh_mental_health"] * 2,
+            "total_computable": [10.0, 5.0, 20.0, 8.0],
+            "federal_share": [6.0, 3.0, 12.0, 4.0],
         }
     )
     both = cms64.add_dsh_total(df)
@@ -391,7 +396,8 @@ def test_national_totals_and_dsh_combination():
     assert tx["federal_share"] == 9.0
     us = cms64.national_totals(both)
     dsh = us[us.line == "dsh_total"].iloc[0]
-    assert dsh["federal_share"] == 21.0 and dsh["geo"] == "US"
+    assert dsh["federal_share"] == 25.0 and dsh["geo"] == "US"  # 9 + 16
+    assert dsh["total_computable"] == 43.0  # 15 + 28
 
 
 # ------------------------------------------------------------------- costs
@@ -462,3 +468,159 @@ def test_nhe_summary_parser_reads_labelled_rows():
     assert out["year"].tolist() == [2012, 2013]
     assert out["total_billions"].tolist() == [2784.3, 2900.0]
     assert out["pct_gdp"].tolist() == [17.1, 17.0]
+
+
+# ------------------------------------- national totals need every state
+def _fmr(geo, fy, line, total, fed):
+    return {
+        "geo": geo,
+        "fy": fy,
+        "line": line,
+        "total_computable": total,
+        "federal_share": fed,
+    }
+
+
+def test_complete_sum_publishes_only_groups_with_every_unit(reporting_units):
+    reporting_units("TX", "CA", "FL")
+    df = pd.DataFrame(
+        {
+            "geo": ["TX", "CA", "FL", "TX", "CA", "PR", "US"],
+            "fy": [2020, 2020, 2020, 2021, 2021, 2021, 2021],
+            "v": [1.0, 2.0, 3.0, 10.0, 20.0, 99.0, 999.0],
+        }
+    )
+    out = common.complete_sum(df, "fy", ["v"]).set_index("fy")["v"]
+    assert out[2020] == 6.0
+    # 2021 lacks FL; a territory and a 'US' row must not stand in for it.
+    assert pd.isna(out[2021])
+
+
+def test_complete_sum_judges_each_column_on_its_own(reporting_units):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame(
+        {
+            "geo": ["TX", "CA"],
+            "y": 2020,
+            "a": [1.0, 2.0],
+            "b": [5.0, np.nan],
+        }
+    )
+    out = common.complete_sum(df, "y", ["a", "b"]).iloc[0]
+    assert out["a"] == 3.0 and pd.isna(out["b"])
+
+
+def test_complete_sum_refuses_to_double_count(reporting_units):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
+    with pytest.raises(ValueError, match="repeats in the source data"):
+        common.complete_sum(df, "y", ["v"])
+
+
+def test_cms64_national_total_withheld_when_a_state_lacks_the_line(
+    reporting_units,
+):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "emergency_hospital", 10.0, 6.0),
+            _fmr("CA", 2020, "emergency_hospital", 20.0, 12.0),
+            _fmr("TX", 2020, "dsh_inpatient", 5.0, 3.0),  # CA has no DSH line
+        ]
+    )
+    us = cms64.national_totals(df).set_index("line")
+    assert us.loc["emergency_hospital", "total_computable"] == 30.0
+    assert "dsh_inpatient" not in us.index  # a one-state sum would mislead
+
+
+def test_dsh_total_needs_both_components():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),
+            _fmr("TX", 2020, "dsh_mental_health", 5.0, 3.0),
+            _fmr("CA", 2020, "dsh_inpatient", 20.0, 12.0),  # no mental health
+        ]
+    )
+    out = cms64.add_dsh_total(df)
+    tot = out[out.line == "dsh_total"].set_index("geo")
+    assert tot.loc["TX", "total_computable"] == 15.0
+    assert "CA" not in tot.index  # inpatient alone is not the total
+
+
+def test_gap_national_withheld_for_a_year_with_a_state_missing(
+    reporting_units,
+):
+    reporting_units("TX", "FL", "CA")
+    sahie_df, expo, pool = _gap_inputs()
+    sahie_df = sahie_df[~((sahie_df.geo == "CA") & (sahie_df.year == 2017))]
+    est = gap.estimate_gap(sahie_df, expo, gap.cost_per_uninsured(pool))
+    nat = gap.national_gap(est)
+    assert nat["year"].tolist() == [2016]  # 2017 lacks CA, so no US row
+
+
+def test_enrollment_national_ignores_territories_as_stand_ins():
+    states = list(common.FIPS.values())[:50] + ["PR"]  # 50 states + a territory
+    df = pd.DataFrame(
+        [
+            {"geo": g, "period": pd.Timestamp("2017-06-01"), "total": 1.0,
+             "flag": ""}  # fmt: skip
+            for g in states
+        ]
+    )
+    assert enrollment.national_from_states(df, ["total"]).empty
+
+
+def test_dsh_total_is_withheld_for_a_blank_component_not_zero_filled():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),
+            _fmr("TX", 2020, "dsh_mental_health", np.nan, np.nan),  # blank
+            _fmr("CA", 2020, "dsh_inpatient", 20.0, 12.0),
+            _fmr("CA", 2020, "dsh_mental_health", 0.0, 0.0),  # explicit zero
+        ]
+    )
+    tot = cms64.add_dsh_total(df)
+    tot = tot[tot.line == "dsh_total"].set_index("geo")
+    assert "TX" not in tot.index  # blank means not reported
+    assert tot.loc["CA", "total_computable"] == 20.0  # a real zero counts
+
+
+def test_cms64_national_row_needs_both_total_and_federal_share(
+    reporting_units,
+):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "emergency_hospital", 10.0, np.nan),
+            _fmr("CA", 2020, "emergency_hospital", 20.0, 12.0),
+        ]
+    )
+    # Federal share is missing for TX, so there is no half-filled US row.
+    assert cms64.national_totals(df).empty
+
+
+def test_complete_sum_names_the_duplicated_unit(reporting_units):
+    reporting_units("TX", "CA")
+    df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
+    with pytest.raises(common.DuplicateUnitError, match=r"TX"):
+        common.complete_sum(df, "y", ["v"])
+
+
+def test_gap_national_refuses_a_repeated_state_year(reporting_units):
+    reporting_units("TX", "FL", "CA")
+    sahie_df, expo, pool = _gap_inputs()
+    est = gap.estimate_gap(sahie_df, expo, gap.cost_per_uninsured(pool))
+    doubled = pd.concat([est, est[est.geo == "TX"]])  # TX twice in a year
+    with pytest.raises(common.DuplicateUnitError, match="TX"):
+        gap.national_gap(doubled)
+
+
+def test_dsh_total_is_not_fooled_by_a_repeated_component():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),  # same line twice
+        ]
+    )
+    with pytest.raises(common.DuplicateUnitError):
+        cms64.add_dsh_total(df)

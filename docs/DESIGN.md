@@ -41,7 +41,13 @@ skipped and the ACS series is absent; the site does not depend on it
   zero or interpolated) and splits traces at known breaks, drawing a dotted
   marker; tests cover this.
 - National and group sums are published only for periods where every unit
-  reported (`national_from_states`, `compare.group_totals`).
+  reported. One helper enforces it for the HCRIS, SAHIE, ACS, CMS-64 and gap
+  national totals (`common.complete_sum`; the gap total in `gap.national_gap`),
+  next to `national_from_states` and `compare.group_totals`. A year or line
+  missing any of the 50 states + DC gets no US row, never an understated one.
+  `dsh_total` likewise needs both DSH components. The pooled cost per
+  uninsured person is a ratio over the never-expanded states, not a national
+  sum, so it is not subject to this rule.
 
 ## Gap-spending estimate
 
