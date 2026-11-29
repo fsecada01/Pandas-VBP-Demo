@@ -3,24 +3,50 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+env/
+ENV/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 .coverage
 htmlcov/
+build/
+dist/
+
+# A virtualenv created in the repo root (python -m venv .) puts these at the
+# top level, which is how one ended up committed here before. Root-anchored so
+# a package directory named lib or share elsewhere is not affected.
+/Lib/
+/Scripts/
+/Include/
+/etc/
+/share/
+/pyvenv.cfg
+
+# Notebooks
+.ipynb_checkpoints/
 
 # Django
 *.sqlite3
 *.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 staticfiles/
 
-# Local secrets and settings (API keys such as the Census key live here)
+# Local secrets and settings (API keys such as the Census key live here).
+# Templates that document the variables are allowed.
 .env
 .env.*
+!.env.example
+!.env.sample
 
 # Data: raw downloads are cached here by the fetch_* commands, never committed
 data/raw/
 data/processed/
+
+# Logs
+*.log
 
 # Editors / OS
 .idea/

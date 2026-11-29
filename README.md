@@ -1,10 +1,9 @@
-# PANDAS DJANGO DEMO
+# Pandas Django demo (being rebuilt)
 
-This is a simple demo project to show off the following:
-* How to use Python's core libraries and Pandas to transform, filter, and sort data on Hospital Value Based Care from healthdata.gov
-* How to incorporate Jupyter Notebook into the workflow to pull, examine, extract, trasnform, and load data in an accessible and controlled manner
-* How to include the workflow in Python's Django framework, to facilitate future inclusion of data micro-applications within a larger web application framework
-* To show off the initial failure of using the native JSON format from healthdata.gov
+This repository is being rebuilt as a Django 6 + pandas dashboard on US health
+coverage and cost (pull request #2).
 
-
-This is intended only for demonstration purposes only, but the setting and application configuration can allow for future development work via forking this git.
+The original 2019 demo is removed: a Django 2.2 project and Jupyter notebooks
+that transformed Hospital Value Based Purchasing data from healthdata.gov, plus
+the virtualenv that had been committed with it. All of it remains in the git
+history at commit 3891b29.
