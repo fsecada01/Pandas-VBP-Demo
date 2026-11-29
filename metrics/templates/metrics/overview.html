@@ -1,0 +1,52 @@
+{% extends "metrics/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Medicaid expansion, hospital care costs and health plan prices</h1>
+<p class="lede">What happened to coverage, to hospitals' unpaid care and to
+premiums after the ACA's Medicaid expansion, for the nation and each state,
+2012 to today. Everything here comes from public federal and KFF data;
+derived numbers are labeled and ranged.</p>
+
+{% if has_data %}
+<div class="stats">
+  <div class="stat">
+    <span class="k">Medicaid enrollees, {{ enroll_latest.period|date:"M Y" }}</span>
+    <span class="v">{{ enroll_latest.value|floatformat:"0g" }}</span>
+    <span class="s">CMS-64, unduplicated in month</span>
+  </div>
+  <div class="stat">
+    <span class="k">Expansion adult group, {{ new_adult_latest.period|date:"M Y" }}</span>
+    <span class="v">{{ new_adult_latest.value|floatformat:"0g" }}</span>
+    <span class="s">CMS-64</span>
+  </div>
+  {% if gap %}
+  <div class="stat est">
+    <span class="tag est">ESTIMATE</span>
+    <span class="k">Hospital unpaid care tied to the Medicaid gap, {{ gap.year }}</span>
+    <span class="v">{{ gap.low }} to {{ gap.high }}</span>
+    <span class="s">midpoint {{ gap.mid }}; method on the Spending page</span>
+  </div>
+  {% endif %}
+  <div class="stat">
+    <span class="k">Average family plan premium, {{ family.period|date:"Y" }}</span>
+    <span class="v">${{ family.value|floatformat:"0g" }}</span>
+    <span class="s">per year, employer-sponsored (KFF)</span>
+  </div>
+</div>
+
+<h2>Expansion status by state</h2>
+<p>{{ counts.not_expanded|default:0 }} states have not expanded Medicaid;
+{{ counts.expanded_2014|default:0 }} expanded by April 2014 and
+{{ counts.expanded_later|default:0 }} later. Select a state for its page.</p>
+{% include "metrics/_tiles.html" %}
+
+<div class="grid">
+  {% include "metrics/_card.html" with c=cards.enroll %}
+  {% include "metrics/_card.html" with c=cards.gap_cost %}
+  {% include "metrics/_card.html" with c=cards.ehbs %}
+</div>
+<p><a href="{% url 'coverage' %}">Coverage</a> &middot;
+<a href="{% url 'spending' %}">Spending and the gap estimate</a> &middot;
+<a href="{% url 'premiums' %}">Premiums</a></p>
+{% endif %}
+{% endblock %}

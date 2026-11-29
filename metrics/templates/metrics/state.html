@@ -1,0 +1,21 @@
+{% extends "metrics/base.html" %}
+{% block title %}{{ state.name }}{% endblock %}
+{% block content %}
+<h1>{{ state.name }}</h1>
+{% if row is not None %}
+<p class="lede">
+  {% if row.expanded %}Expanded Medicaid, effective
+  {{ row.effective_date|date:"F j, Y" }}.{% else %}Has not expanded Medicaid.{% endif %}
+  {% if row.notes %}<span class="note">{{ row.notes }}</span>{% endif %}
+</p>
+<div class="grid">
+  {% include "metrics/_card.html" with c=cards.enroll %}
+  {% include "metrics/_card.html" with c=cards.unins %}
+  {% include "metrics/_card.html" with c=cards.fmr %}
+  {% include "metrics/_card.html" with c=cards.hcris %}
+  {% include "metrics/_card.html" with c=cards.gap %}
+  {% include "metrics/_card.html" with c=cards.bench %}
+</div>
+{% endif %}
+<p><a href="{% url 'coverage' %}">All states</a></p>
+{% endblock %}

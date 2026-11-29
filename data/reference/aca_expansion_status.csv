@@ -1,0 +1,52 @@
+state_abbr,state_name,expanded,effective_date,notes
+AL,Alabama,N,,
+AK,Alaska,Y,2015-09-01,
+AZ,Arizona,Y,2014-01-01,Trigger law
+AR,Arkansas,Y,2014-01-01,Trigger law
+CA,California,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+CO,Colorado,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+CT,Connecticut,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+DE,Delaware,Y,2014-01-01,
+DC,District of Columbia,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+FL,Florida,N,,
+GA,Georgia,N,,Non-expansion; limited 1115 waiver program (Pathways)
+HI,Hawaii,Y,2014-01-01,
+ID,Idaho,Y,2020-01-01,Ballot initiative Nov 2018; trigger law
+IL,Illinois,Y,2014-01-01,Trigger law
+IN,Indiana,Y,2015-02-01,Trigger law
+IA,Iowa,Y,2014-01-01,Trigger law
+KS,Kansas,N,,
+KY,Kentucky,Y,2014-01-01,
+LA,Louisiana,Y,2016-07-01,
+ME,Maine,Y,2019-01-10,Ballot initiative Nov 2017
+MD,Maryland,Y,2014-01-01,
+MA,Massachusetts,Y,2014-01-01,
+MI,Michigan,Y,2014-04-01,
+MN,Minnesota,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+MS,Mississippi,N,,
+MO,Missouri,Y,2021-10-01,Ballot initiative Aug 2020
+MT,Montana,Y,2016-01-01,Trigger law
+NE,Nebraska,Y,2020-10-01,Ballot initiative Nov 2018
+NV,Nevada,Y,2014-01-01,
+NH,New Hampshire,Y,2014-08-15,Trigger law
+NJ,New Jersey,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+NM,New Mexico,Y,2014-01-01,Trigger law
+NY,New York,Y,2014-01-01,
+NC,North Carolina,Y,2023-12-01,Trigger law
+ND,North Dakota,Y,2014-01-01,
+OH,Ohio,Y,2014-01-01,Trigger law
+OK,Oklahoma,Y,2021-07-01,Ballot initiative Jun 2020
+OR,Oregon,Y,2014-01-01,
+PA,Pennsylvania,Y,2015-01-01,
+RI,Rhode Island,Y,2014-01-01,
+SC,South Carolina,N,,
+SD,South Dakota,Y,2023-07-01,Ballot initiative Nov 2022
+TN,Tennessee,N,,Non-expansion; 1115 waiver program
+TX,Texas,N,,
+UT,Utah,Y,2020-01-01,Ballot initiative Nov 2018; trigger law
+VT,Vermont,Y,2014-01-01,
+VA,Virginia,Y,2019-01-01,Trigger law
+WA,Washington,Y,2014-01-01,Some adults were covered earlier under 1115 waivers; not tracked here
+WV,West Virginia,Y,2014-01-01,
+WI,Wisconsin,N,,Non-expansion; partial-coverage 1115 waiver
+WY,Wyoming,N,,
