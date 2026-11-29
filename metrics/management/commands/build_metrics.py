@@ -16,6 +16,11 @@ STEPS = {
 }
 
 
+# A step is derived from the output of these, so it must not run on stale data
+# once one of them has failed.
+DEPENDS_ON = {"gap": ("hcris", "sahie")}
+
+
 class Command(BaseCommand):
     help = (
         "Transform cached raw files (data/raw) into processed tables in the "
@@ -34,6 +39,15 @@ class Command(BaseCommand):
         raw = settings.RAW_DATA_DIR
         failed: list[str] = []
         for name in opts["only"] or STEPS:
+            broken = [d for d in DEPENDS_ON.get(name, ()) if d in failed]
+            if broken:
+                self.stderr.write(
+                    self.style.ERROR(
+                        f"{name}: NOT RUN - depends on failed step(s) {broken}"
+                    )
+                )
+                failed.append(name)
+                continue
             try:
                 n = STEPS[name](raw)
             except pipeline.StepSkipped as exc:

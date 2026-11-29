@@ -136,10 +136,12 @@ def complete_sum(
     keys = [by] if isinstance(by, str) else list(by)
     units = REPORTING_UNITS
     d = df[df["geo"].isin(units)]
+    # Checked before NaNs are dropped, so a repeated unit with one blank copy
+    # is still caught.
+    assert_unique(d, keys + ["geo"], ", ".join(cols))
     parts = []
     for col in cols:
         sub = d.dropna(subset=[col])
-        assert_unique(sub, keys + ["geo"], col)
         g = sub.groupby(keys)
         part = pd.DataFrame({col: g[col].sum(), "_n": g["geo"].nunique()})
         parts.append(part[col].where(part["_n"] == len(units)).to_frame())

@@ -307,7 +307,8 @@ def test_ehbs_year_with_one_section_file_is_noted_in_the_build_log(
     _write_oep(costs_dir / "oep_state_2020.zip", 2020)
     pipeline.build_costs(tmp_path)
     detail = BuildLog.objects.get(step="costs").detail
-    assert "EHBS 2026 skipped" in detail
+    assert "skipped: EHBS 2026 (needs both section files)" in detail
+    assert "EHBS 2026," not in detail  # not listed among what was built
 
 
 def test_build_metrics_reports_bad_source_data_and_fails_at_the_end(
@@ -326,12 +327,18 @@ def test_build_metrics_reports_bad_source_data_and_fails_at_the_end(
     monkeypatch.setattr(
         build_metrics,
         "STEPS",
-        {"hcris": bad, "gap": lambda raw: ran.append("gap") or 0},
+        {
+            "hcris": bad,
+            "cms64": lambda raw: ran.append("cms64") or 0,  # independent
+            "gap": lambda raw: ran.append("gap") or 0,  # derived from hcris
+        },
     )
     settings.RAW_DATA_DIR = tmp_path
-    with pytest.raises(CommandError, match="hcris"):
+    with pytest.raises(CommandError, match="hcris.*gap"):
         call_command("build_metrics")
-    assert ran == ["gap"]  # the remaining steps still ran
+    # An independent step still runs; the derived one does not run on the
+    # output of a failed upstream step.
+    assert ran == ["cms64"]
 
 
 def _acs_dir(tmp_path, states):
@@ -372,3 +379,28 @@ def test_acs_national_sum_withheld_when_a_state_is_missing(
     ).exists()
     assert _acs_us("acs.unins_lt100") == []
     assert _acs_us("acs.unins_100_137") == []
+
+
+def test_release_date_reads_abbreviated_months():
+    assert pipeline._release_date("pi__data-oct-2026.csv") == datetime.date(
+        2026, 10, 1
+    )
+    assert pipeline._release_date("pi__data-sept-2026.csv") == datetime.date(
+        2026, 9, 1
+    )
+    # The full name is not mistaken for its abbreviation plus leftovers.
+    assert pipeline._release_date("pi__data-september-2026.csv") == (
+        datetime.date(2026, 9, 1)
+    )
+    assert pipeline._release_date("pi__may-2026.csv") == datetime.date(
+        2026, 5, 1
+    )
+
+
+def test_latest_warns_when_it_passes_over_an_undated_file(tmp_path, caplog):
+    _touch(tmp_path / "pi__fresh-no-date.csv", 9_000)
+    _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 1_000)
+    with caplog.at_level("WARNING", logger="metrics.pipeline"):
+        chosen = pipeline._latest(tmp_path, "pi__*.csv")
+    assert "october-2026" in chosen.name
+    assert "pi__fresh-no-date.csv" in caplog.text
