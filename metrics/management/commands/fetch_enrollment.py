@@ -2,6 +2,8 @@ from django.core.management.base import BaseCommand
 
 from metrics.sources import fetchers
 
+from ._fetch import run_fetch
+
 
 class Command(BaseCommand):
     help = (
@@ -15,7 +17,4 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opts):
-        files = fetchers.fetch_enrollment(
-            force=opts["force"], log=self.stdout.write
-        )
-        self.stdout.write(self.style.SUCCESS(f"{len(files)} file(s) ready"))
+        run_fetch(self, fetchers.fetch_enrollment, force=opts["force"])

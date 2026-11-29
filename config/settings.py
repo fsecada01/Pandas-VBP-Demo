@@ -16,17 +16,24 @@ def _env_bool(name: str, default: bool) -> bool:
     return os.environ.get(name, str(default)).lower() in {"1", "true", "yes"}
 
 
-DEBUG = _env_bool("DJANGO_DEBUG", True)
+# Fail closed: DEBUG is off unless explicitly turned on. A deploy that forgets
+# the variable must not expose tracebacks and settings. For local work set
+# DJANGO_DEBUG=1 (see the README).
+DEBUG = _env_bool("DJANGO_DEBUG", False)
 
 # A fixed key is only acceptable while DEBUG is on; production must set one.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or (
     "dev-only-insecure-key-do-not-use-in-production" if DEBUG else None
 )
 if SECRET_KEY is None:
-    raise RuntimeError("Set DJANGO_SECRET_KEY when DJANGO_DEBUG is off.")
+    raise RuntimeError(
+        "Set DJANGO_SECRET_KEY, or DJANGO_DEBUG=1 for local development."
+    )
 
 ALLOWED_HOSTS = [
-    h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h
+    h.strip()
+    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
+    if h.strip()
 ] or (["localhost", "127.0.0.1", "testserver"] if DEBUG else [])
 
 INSTALLED_APPS = [

@@ -20,16 +20,21 @@ uv run python manage.py fetch_hcris
 uv run python manage.py fetch_sahie
 uv run python manage.py fetch_costs
 uv run python manage.py build_metrics
-uv run python manage.py runserver
+DJANGO_DEBUG=1 uv run python manage.py runserver
 ```
+
+`DJANGO_DEBUG` defaults to off (settings fail closed), so local runs need
+`DJANGO_DEBUG=1`; without it, `runserver` refuses to start until
+`DJANGO_SECRET_KEY` is set. The fetch commands exit non-zero if any download
+fails or returns something that is not the expected file.
 
 Downloads are cached in `data/raw/` (gitignored); `build_metrics` writes the
 processed tables to `data/db.sqlite3`. `fetch_acs` is optional: it needs a
 free Census API key in the `CENSUS_API_KEY` environment variable and skips
 cleanly without one.
 
-For production set `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY`,
-`DJANGO_ALLOWED_HOSTS`, and run `collectstatic`.
+For production set `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS` (comma
+separated), leave `DJANGO_DEBUG` unset, and run `collectstatic`.
 
 ## Develop
 

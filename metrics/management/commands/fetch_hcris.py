@@ -2,6 +2,8 @@ from django.core.management.base import BaseCommand
 
 from metrics.sources import fetchers
 
+from ._fetch import run_fetch
+
 
 class Command(BaseCommand):
     help = "Download hospital cost-report fields (HCRIS-derived) by year."
@@ -11,7 +13,9 @@ class Command(BaseCommand):
         parser.add_argument("--years", nargs="*", type=int)
 
     def handle(self, *args, **opts):
-        files = fetchers.fetch_hcris(
-            years=opts["years"], force=opts["force"], log=self.stdout.write
+        run_fetch(
+            self,
+            fetchers.fetch_hcris,
+            years=opts["years"],
+            force=opts["force"],
         )
-        self.stdout.write(self.style.SUCCESS(f"{len(files)} file(s) ready"))

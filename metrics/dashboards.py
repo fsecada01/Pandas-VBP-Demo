@@ -434,7 +434,7 @@ def kff_validation() -> list[dict]:
                 "low": mine["low"],
                 "mid": mine["value"],
                 "high": mine["high"],
-                "consistent": mine["high"] >= kff,
+                "consistent": bool(mine["high"] >= kff),
             }
         )
     return rows

@@ -251,6 +251,72 @@ def test_gap_skips_years_without_a_cost_and_before_2014():
     assert set(est["year"]) == {2016, 2017}  # 2013 absent, never zero
 
 
+def test_partial_year_exposure_scales_population_and_cost_by_hand():
+    """A state that expands mid-year counts for its unexpanded days only.
+
+    MI-like: expansion effective 2014-04-01, so 90 of 365 days are unexpanded.
+    TX is the only never-expanded state, so it alone sets the cost per person.
+    """
+    mi_exposure = gap.exposure(True, pd.Timestamp("2014-04-01"), 2014)
+    assert mi_exposure == pytest.approx(90 / 365)
+    sahie_df = pd.DataFrame(
+        {
+            "geo": ["MI", "TX"],
+            "year": [2014, 2014],
+            "uninsured_18_64_le138": [1000.0, 500.0],
+            "uninsured_18_64_le138_moe": [100.0, 50.0],
+        }
+    )
+    expo = pd.DataFrame(
+        {"geo": ["MI", "TX"], "year": 2014, "exposure": [mi_exposure, 1.0]}
+    )
+    pool = expo.assign(
+        charity_scaled=[900.0, 300.0],
+        uncomp_scaled=[1200.0, 600.0],
+        uninsured_u65_all=[2000.0, 400.0],
+    )
+    costs = gap.cost_per_uninsured(pool).iloc[0]
+    assert costs["n_states"] == 1  # MI is not pooled: it expanded in-year
+    assert costs["c_low"] == pytest.approx(300 / 400)
+    assert costs["c_high"] == pytest.approx(600 / 400)
+
+    est = gap.estimate_gap(sahie_df, expo, gap.cost_per_uninsured(pool))
+    mi = est[est.geo == "MI"].iloc[0]
+    assert mi["pop"] == pytest.approx(1000 * 90 / 365)  # 246.575
+    assert mi["pop_low"] == pytest.approx(0.9 * 1000 * 90 / 365)
+    assert mi["pop_high"] == pytest.approx(1.1 * 1000 * 90 / 365)
+    assert mi["cost_low"] == pytest.approx(mi["pop_low"] * 0.75)
+    assert mi["cost_high"] == pytest.approx(mi["pop_high"] * 1.5)
+    assert mi["cost_mid"] == pytest.approx(1000 * 90 / 365 * 1.125)
+
+    nat = gap.national_gap(est).iloc[0]
+    assert nat["pop"] == pytest.approx(1000 * 90 / 365 + 500)
+    assert nat["pop_moe"] == pytest.approx(
+        np.sqrt((100 * 90 / 365) ** 2 + 50**2)
+    )
+
+
+def test_cost_pool_ignores_missing_and_zero_uninsured_rows():
+    pool = pd.DataFrame(
+        {
+            "geo": ["TX", "FL", "GA", "AL"],
+            "year": 2016,
+            "exposure": 1.0,
+            "charity_scaled": [1000.0, np.nan, 500.0, 700.0],
+            "uncomp_scaled": [1500.0, 900.0, 800.0, 1000.0],
+            "uninsured_u65_all": [200.0, 100.0, 0.0, 50.0],
+        }
+    )
+    c = gap.cost_per_uninsured(pool).iloc[0]
+    # FL has no charity value and GA has no uninsured people: both are left
+    # out of numerator and denominator alike, so only TX and AL are pooled.
+    assert c["n_states"] == 2
+    assert c["uninsured"] == 250.0
+    assert c["c_low"] == pytest.approx((1000 + 700) / 250)
+    assert c["c_high"] == pytest.approx((1500 + 1000) / 250)
+    assert not np.isnan(c["c_low"]) and not np.isinf(c["c_high"])
+
+
 # ----------------------------------------------------------------- compare
 
 
