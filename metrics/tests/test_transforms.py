@@ -513,7 +513,7 @@ def test_complete_sum_judges_each_column_on_its_own(reporting_units):
 def test_complete_sum_refuses_to_double_count(reporting_units):
     reporting_units("TX", "CA")
     df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
-    with pytest.raises(ValueError, match="appears twice"):
+    with pytest.raises(ValueError, match="repeats in the source data"):
         common.complete_sum(df, "y", ["v"])
 
 
@@ -602,5 +602,25 @@ def test_cms64_national_row_needs_both_total_and_federal_share(
 def test_complete_sum_names_the_duplicated_unit(reporting_units):
     reporting_units("TX", "CA")
     df = pd.DataFrame({"geo": ["TX", "TX", "CA"], "y": 2020, "v": [1.0] * 3})
-    with pytest.raises(ValueError, match=r"TX"):
+    with pytest.raises(common.DuplicateUnitError, match=r"TX"):
         common.complete_sum(df, "y", ["v"])
+
+
+def test_gap_national_refuses_a_repeated_state_year(reporting_units):
+    reporting_units("TX", "FL", "CA")
+    sahie_df, expo, pool = _gap_inputs()
+    est = gap.estimate_gap(sahie_df, expo, gap.cost_per_uninsured(pool))
+    doubled = pd.concat([est, est[est.geo == "TX"]])  # TX twice in a year
+    with pytest.raises(common.DuplicateUnitError, match="TX"):
+        gap.national_gap(doubled)
+
+
+def test_dsh_total_is_not_fooled_by_a_repeated_component():
+    df = pd.DataFrame(
+        [
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),
+            _fmr("TX", 2020, "dsh_inpatient", 10.0, 6.0),  # same line twice
+        ]
+    )
+    with pytest.raises(common.DuplicateUnitError):
+        cms64.add_dsh_total(df)

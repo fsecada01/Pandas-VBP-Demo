@@ -104,6 +104,20 @@ def expansion_in_effect(
     return bool(pd.notna(effective) and effective <= when)
 
 
+class DuplicateUnitError(ValueError):
+    """A unit (state) appears twice where one row per unit is expected."""
+
+
+def assert_unique(df: pd.DataFrame, keys: list[str], label: str) -> None:
+    """Raise ``DuplicateUnitError`` naming the repeated keys, if any."""
+    dup = df[df.duplicated(keys, keep=False)]
+    if not dup.empty:
+        seen = sorted({tuple(r) for r in dup[keys].itertuples(index=False)})
+        raise DuplicateUnitError(
+            f"{label}: {keys} repeats in the source data, e.g. {seen[:5]}"
+        )
+
+
 def complete_sum(
     df: pd.DataFrame, by: str | list[str], cols: list[str]
 ) -> pd.DataFrame:
@@ -116,8 +130,8 @@ def complete_sum(
     anything that is not a reporting unit (territories, a "US" row) are
     ignored. Each column is judged on its own.
 
-    Raises ``ValueError`` if a unit appears twice in a group, because that
-    would double count silently.
+    Raises ``DuplicateUnitError`` if a unit appears twice in a group, because
+    that would double count silently.
     """
     keys = [by] if isinstance(by, str) else list(by)
     units = REPORTING_UNITS
@@ -125,15 +139,7 @@ def complete_sum(
     parts = []
     for col in cols:
         sub = d.dropna(subset=[col])
-        dup = sub[sub.duplicated(keys + ["geo"], keep=False)]
-        if not dup.empty:
-            seen = sorted(
-                {tuple(r) for r in dup[keys + ["geo"]].itertuples(index=False)}
-            )[:5]
-            raise ValueError(
-                f"{col}: a unit appears twice in a {keys} group "
-                f"(source data problem), e.g. {seen}"
-            )
+        assert_unique(sub, keys + ["geo"], col)
         g = sub.groupby(keys)
         part = pd.DataFrame({col: g[col].sum(), "_n": g["geo"].nunique()})
         parts.append(part[col].where(part["_n"] == len(units)).to_frame())

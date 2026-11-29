@@ -1,7 +1,8 @@
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from metrics import pipeline
+from metrics.transforms.common import DuplicateUnitError
 
 STEPS = {
     "reference": lambda raw: pipeline.build_reference(),
@@ -31,6 +32,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         raw = settings.RAW_DATA_DIR
+        failed: list[str] = []
         for name in opts["only"] or STEPS:
             try:
                 n = STEPS[name](raw)
@@ -39,4 +41,11 @@ class Command(BaseCommand):
                     self.style.WARNING(f"{name}: skipped - {exc}")
                 )
                 continue
+            except DuplicateUnitError as exc:
+                # Corrupt source data: say which step, run the rest, fail.
+                self.stderr.write(self.style.ERROR(f"{name}: FAILED - {exc}"))
+                failed.append(name)
+                continue
             self.stdout.write(self.style.SUCCESS(f"{name}: {n} rows"))
+        if failed:
+            raise CommandError(f"step(s) failed on bad source data: {failed}")

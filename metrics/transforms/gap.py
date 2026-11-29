@@ -120,6 +120,7 @@ def national_gap(state_est: pd.DataFrame) -> pd.DataFrame:
     d = state_est[state_est["geo"].isin(common.REPORTING_UNITS)].dropna(
         subset=["pop", "pop_moe"]
     )
+    common.assert_unique(d, ["year", "geo"], "gap estimate")
     grp = d.groupby("year").agg(
         pop=("pop", "sum"),
         pop_moe_sq=("pop_moe", lambda s: float(np.sqrt((s**2).sum()))),

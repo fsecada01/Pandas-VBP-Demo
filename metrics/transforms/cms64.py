@@ -135,6 +135,8 @@ def add_dsh_total(df: pd.DataFrame) -> pd.DataFrame:
     "not reported", not zero.
     """
     dsh = df[df["line"].isin(["dsh_inpatient", "dsh_mental_health"])]
+    # Two rows of one component must not pass for "both components".
+    common.assert_unique(dsh, ["geo", "fy", "line"], "DSH lines")
     total = dsh.groupby(["geo", "fy"], as_index=False)[
         ["total_computable", "federal_share"]
     ].sum(min_count=2)

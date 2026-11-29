@@ -283,11 +283,55 @@ def test_latest_dates_a_name_by_the_end_of_a_range(tmp_path):
     assert "december-2025" in pipeline._latest(tmp_path, "pi__*.csv").name
 
 
-def test_latest_stops_when_dated_and_undated_names_are_mixed(tmp_path):
-    _touch(tmp_path / "pi__old.csv", 1_000)
+def test_latest_prefers_the_newest_dated_name_over_undated_ones(tmp_path):
+    _touch(tmp_path / "pi__undated-but-fresh.csv", 9_000)
     _touch(tmp_path / "pi__pi-dataset-october-2026-release.csv", 2_000)
-    with pytest.raises(pipeline.StepSkipped, match="cannot tell"):
-        pipeline._latest(tmp_path, "pi__*.csv")
+    _touch(tmp_path / "pi__pi-dataset-march-2026-release.csv", 3_000)
+    assert "october-2026" in pipeline._latest(tmp_path, "pi__*.csv").name
+
+
+def test_release_date_skips_a_bad_digit_run_but_keeps_the_good_date():
+    # 20261015 is not an MMDDYYYY date; 'october-2026' still counts.
+    got = pipeline._release_date("pi__id-20261015-october-2026.csv")
+    assert got == datetime.date(2026, 10, 1)
+    assert pipeline._release_date("pi__id-20261015.csv") is None
+    assert pipeline._release_date("pi__october-0000.csv") is None
+
+
+def test_ehbs_year_with_one_section_file_is_noted_in_the_build_log(
+    db, tmp_path
+):
+    costs_dir = tmp_path / "costs"
+    costs_dir.mkdir()
+    (costs_dir / "ehbs_2026_section01.xlsx").touch()  # section06 missing
+    _write_oep(costs_dir / "oep_state_2020.zip", 2020)
+    pipeline.build_costs(tmp_path)
+    detail = BuildLog.objects.get(step="costs").detail
+    assert "EHBS 2026 skipped" in detail
+
+
+def test_build_metrics_reports_bad_source_data_and_fails_at_the_end(
+    db, tmp_path, settings, monkeypatch
+):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from metrics.management.commands import build_metrics
+    from metrics.transforms import common
+
+    def bad(raw):
+        raise common.DuplicateUnitError("sahie: ['year', 'geo'] repeats")
+
+    ran = []
+    monkeypatch.setattr(
+        build_metrics,
+        "STEPS",
+        {"hcris": bad, "gap": lambda raw: ran.append("gap") or 0},
+    )
+    settings.RAW_DATA_DIR = tmp_path
+    with pytest.raises(CommandError, match="hcris"):
+        call_command("build_metrics")
+    assert ran == ["gap"]  # the remaining steps still ran
 
 
 def _acs_dir(tmp_path, states):

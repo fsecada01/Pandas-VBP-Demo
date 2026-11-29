@@ -95,15 +95,18 @@ def _release_date(name: str) -> date | None:
     """Release date a file name carries ('october-2026', '02052026'), if any."""
     low = name.lower()
     found: list[date] = []
-    try:
-        for m in _NAME_MONTH_YEAR.finditer(low):
-            found.append(date(int(m.group(2)), _MONTHS[m.group(1)], 1))
-        for m in _NAME_MMDDYYYY.finditer(low):
-            found.append(
-                date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
-            )
-    except ValueError:  # e.g. digits that are not a calendar date
-        return None
+    candidates = [
+        (m.group(2), _MONTHS[m.group(1)], 1)
+        for m in _NAME_MONTH_YEAR.finditer(low)
+    ] + [
+        (m.group(3), m.group(1), m.group(2))
+        for m in _NAME_MMDDYYYY.finditer(low)
+    ]
+    for year, month, day in candidates:
+        try:  # text that looks like a date but is not one is skipped
+            found.append(date(int(year), int(month), int(day)))
+        except ValueError:
+            continue
     return max(found, default=None)  # a range in a name ends at its latest
 
 
@@ -111,9 +114,10 @@ def _latest(root: Path, pattern: str) -> Path:
     """The most recent raw file matching ``pattern``.
 
     Names sort wrongly across releases ('october' < 'september'), so when
-    every candidate carries a release date in its name, that decides. When
-    none does, the download time decides. A mix of dated and undated names
-    cannot be ordered safely, so the step stops and says so.
+    any candidate carries a release date in its name, the newest dated file
+    wins (undated names are ignored: a date in the name is real evidence,
+    a download time is not). When no name has a date, the download time
+    decides.
     """
     files = list(root.glob(pattern))
     if not files:
@@ -121,16 +125,9 @@ def _latest(root: Path, pattern: str) -> Path:
             f"no raw files matching {root / pattern}; run fetch first"
         )
     dates = [_release_date(f.name) for f in files]
-    if all(d is not None for d in dates):
-        return max(
-            zip(dates, files, strict=True), key=lambda t: (t[0], t[1].name)
-        )[1]
-    if any(d is not None for d in dates):
-        raise StepSkipped(
-            f"cannot tell which of {sorted(f.name for f in files)} is newest: "
-            "some names carry a release date and some do not; remove the "
-            "stale file(s) from data/raw and rebuild"
-        )
+    dated = [(d, f) for d, f in zip(dates, files, strict=True) if d]
+    if dated:
+        return max(dated, key=lambda t: (t[0], t[1].name))[1]
     return max(files, key=lambda f: (f.stat().st_mtime, f.name))
 
 
@@ -411,6 +408,15 @@ def _latest_ehbs(root: Path) -> tuple[int, Path, Path] | None:
     return max(pairs, default=None)
 
 
+def _ehbs_orphans(root: Path) -> list[str]:
+    """Notes for EHBS years where only one of the two section files exists."""
+    s1 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section01.xlsx")}
+    s6 = {p.name.split("_")[1] for p in root.glob("ehbs_*_section06.xlsx")}
+    return [
+        f"EHBS {y} skipped (needs both section files)" for y in sorted(s1 ^ s6)
+    ]
+
+
 def build_costs(raw_root: Path) -> int:
     """Premium and spending series from the cached cost files.
 
@@ -422,6 +428,8 @@ def build_costs(raw_root: Path) -> int:
     rows: list[Observation] = []
     prefixes: list[str] = []  # series families rebuilt in this run
     built: list[str] = []
+    for note in _ehbs_orphans(root):
+        built.append(note)  # surfaced in the build log, not silent
     ehbs = _latest_ehbs(root)
     if ehbs:
         year, sec1, sec6 = ehbs
