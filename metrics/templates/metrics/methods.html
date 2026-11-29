@@ -1,0 +1,126 @@
+{% extends "metrics/base.html" %}
+{% block title %}Methods{% endblock %}
+{% block content %}
+<h1>Methods, sources and limits</h1>
+<p class="lede">Everything on this site is computed from public files with the
+code in this repository. This page says what each number is, where it comes
+from, and what it cannot tell you.</p>
+
+<h2>What is published and what is estimated</h2>
+<ul>
+  <li><strong>Published statistics</strong> (enrollment, Medicaid expenditures,
+  hospital cost-report totals, Census uninsured estimates, premiums, national
+  health expenditure) are shown as the source reports them, aggregated to
+  states or the nation only by summing. Hospital cost-report totals are scaled
+  for blank fields (below), which makes them <em>adjusted</em>, not raw.</li>
+  <li><strong>Estimates</strong> carry an <span class="tag est">ESTIMATE</span>
+  label and a low-high range: the gap population, its cost, and the cost per
+  uninsured person used to price it.</li>
+</ul>
+
+<h2>The gap-spending estimate</h2>
+<p>Question: roughly how much hospital uncompensated care is associated with
+uninsured low-income adults who would be Medicaid-eligible if their state had
+expanded?</p>
+<pre>gap population (state, year) = share of year not expanded
+                               x uninsured adults 18-64 at or below 138% of poverty (SAHIE)
+cost per uninsured (year)    = uncompensated care in states not expanded all year
+                               / uninsured people under 65 in those states
+gap cost = gap population x cost per uninsured</pre>
+<ul>
+  <li><strong>Population range:</strong> Census publishes a 90% margin of error
+  per state; national margins combine state margins in quadrature, which
+  assumes independent errors.</li>
+  <li><strong>Cost range:</strong> low = charity care only; high = charity
+  care plus non-Medicare bad debt (the form's "uncompensated care" line). The
+  high figure can include unpaid cost sharing of insured patients.</li>
+  <li><strong>Not in the range:</strong> people already eligible for Medicaid
+  or ineligible immigrants (would overstate); non-hospital providers
+  (understates); the equal-cost-per-person assumption; and the form change
+  described below. The true value can be outside the range.</li>
+  <li><strong>Hospital scaling:</strong> many hospitals leave the S-10 fields
+  blank. For each state and year, totals are divided by the share of the
+  state's hospital cost that belongs to hospitals with a valid value
+  (values must lie between zero and the hospital's total cost). This assumes
+  non-reporting hospitals resemble reporting ones, weighted by cost.</li>
+  <li><strong>Check:</strong> the Spending page compares the population to
+  KFF's 2024 coverage-gap counts for the eight states where KFF publishes
+  one.</li>
+</ul>
+
+<h2>Published one-off estimates</h2>
+<p>Shown on the Spending page as context only, never mixed into a series.
+Each was checked against its source page; note what each measures.</p>
+<ul>
+  {% for p in published %}
+  <li><a href="{{ p.url }}">{{ p.source }}</a>: ${{ p.value_usd_billions }} billion
+  &mdash; {{ p.measures }} ({{ p.period }}). {{ p.caveat }}</li>
+  {% endfor %}
+</ul>
+
+<h2>Series breaks and coverage limits</h2>
+<ul>
+  <li><strong>Hospital S-10 form (HCRIS).</strong> CMS revised the worksheet
+  instructions for cost reporting periods beginning on or after October 1,
+  2016 (FY2018 IPPS final rule). In the dataset-year labeling this is 2017.
+  Charity care, bad debt and uncompensated care before and after are not
+  strictly comparable; charts break there.</li>
+  <li><strong>CMS point-in-time enrollment.</strong> The file holds a
+  September 2013 baseline and then resumes in June 2017. No months in
+  between exist in it, so none are drawn.</li>
+  <li><strong>CMS-64 enrollment.</strong> Starts January 2014; Medicaid only;
+  counts unduplicated enrollees in the month, so levels differ from the
+  point-in-time series.</li>
+  <li><strong>Medicaid expenditures (CMS-64 FMR)</strong> are by federal fiscal
+  year (October-September), FY2014-FY2025. The emergency line for
+  undocumented immigrants is emergency Medicaid, not expansion spending.</li>
+  <li><strong>SAHIE</strong> covers 2012-2024 calendar years and is
+  model-based; every state value has a margin of error.</li>
+  <li><strong>ACS table B27016</strong> (the age-band alternative) needs a
+  Census API key and the age band changed from 18-64 to 19-64 in 2017, with no
+  2020 1-year release. The site runs without it; the key
+  is read from the <code>CENSUS_API_KEY</code> environment variable and is
+  never stored.</li>
+  <li><strong>KFF employer survey.</strong> Weighting changed in 2020, and
+  firm-size categories were revised in 2022. KFF does not flag a break in the
+  premium series itself.</li>
+  <li><strong>National health expenditure.</strong> One vintage (the 2024
+  release). CMS revises the entire history at each benchmark update.</li>
+  <li><strong>Marketplace.</strong> Benchmark premiums start with plan year
+  2014; the CMS open-enrollment file gives selected-plan premiums from 2020,
+  with some states "not reported" in 2020-2022 (so no national average is
+  drawn for those years).</li>
+</ul>
+
+<h2>Not found</h2>
+<ul>
+  <li>Individual-market premiums before 2014 (no public, official,
+  downloadable series was found).</li>
+  <li>Monthly state enrollment for 2012 through mid-2013 (and none for Oct
+  2013 to May 2017 in the point-in-time file).</li>
+</ul>
+
+<h2>Sources</h2>
+<ul>
+  {% for key, item in citations.items %}
+  <li><a href="{{ item.1 }}">{{ item.0 }}</a></li>
+  {% endfor %}
+</ul>
+
+<h2>Data currency</h2>
+{% if builds %}
+<div class="table-wrap">
+<table>
+  <caption>Last processing run per step</caption>
+  <thead><tr><th scope="col">Step</th><th scope="col">Finished (UTC)</th><th scope="col">Rows</th><th scope="col">Detail</th></tr></thead>
+  <tbody>
+  {% for b in builds %}
+    <tr><th scope="row">{{ b.step }}</th><td>{{ b.finished_at|date:"Y-m-d H:i" }}</td><td>{{ b.rows }}</td><td>{{ b.detail }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>No processing runs recorded yet.</p>
+{% endif %}
+{% endblock %}

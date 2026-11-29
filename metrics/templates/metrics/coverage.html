@@ -1,0 +1,35 @@
+{% extends "metrics/base.html" %}
+{% block title %}Coverage{% endblock %}
+{% block content %}
+<h1>Medicaid and CHIP coverage and enrollment</h1>
+{% if has_data %}
+<p class="lede">Two CMS enrollment sources and Census uninsured estimates,
+grouped by whether and when each state expanded Medicaid.</p>
+<div class="grid">
+  {% include "metrics/_card.html" with c=cards.pi %}
+  {% include "metrics/_card.html" with c=cards.cms64 %}
+  {% include "metrics/_card.html" with c=cards.groups %}
+  {% include "metrics/_card.html" with c=cards.uninsured %}
+</div>
+<div class="callout">
+  <p><strong>What is missing.</strong> No monthly state enrollment was found
+  for 2012 to mid-2013 (before the ACA's first enrollment reports), and the
+  CMS point-in-time file has no months between October 2013 and May 2017. The
+  CMS-64 series starts in January 2014. Gaps are shown as gaps.</p>
+</div>
+
+<h2>Expansion status and effective dates</h2>
+{% include "metrics/_tiles.html" %}
+<div class="table-wrap">
+<table>
+  <caption>Source: KFF, status as of November 2026. Dates are when expansion coverage took effect.</caption>
+  <thead><tr><th scope="col">State</th><th scope="col">Group</th><th scope="col">Effective</th><th scope="col">Notes</th></tr></thead>
+  <tbody>
+  {% for r in expansion %}
+    <tr><th scope="row"><a href="{% url 'state' r.abbr %}">{{ r.name }}</a></th><td>{{ r.group }}</td><td>{{ r.date|default:"-" }}</td><td>{{ r.notes }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "metrics/base.html" %}
+{% block title %}Spending{% endblock %}
+{% block content %}
+<h1>Spending on emergency and uncompensated hospital care</h1>
+{% if has_data %}
+<p class="lede">Three different things are easy to confuse here: what
+Medicaid pays hospitals (federal data), what hospitals report as unpaid care
+(hospital cost reports), and our estimate of the unpaid care tied to the
+Medicaid coverage gap. Only the first two are published statistics.</p>
+
+<h2>Published figures</h2>
+<div class="grid">
+  {% include "metrics/_card.html" with c=cards.fmr %}
+  {% include "metrics/_card.html" with c=cards.hcris %}
+  {% include "metrics/_card.html" with c=cards.share %}
+</div>
+
+<h2 id="gap"><span class="tag est">ESTIMATE</span> Gap spending</h2>
+{% if gap %}
+<div class="callout est">
+  <p>For {{ gap.year }} we estimate roughly <strong>{{ gap.low }} to
+  {{ gap.high }}</strong> of hospital uncompensated care is associated with
+  about {{ gap.people_low }} to {{ gap.people_high }} uninsured adults
+  (midpoints {{ gap.mid }} and {{ gap.people_mid }}) who would have been
+  eligible for Medicaid had their state expanded. The range reflects survey
+  margins of error and two definitions of unpaid care; it does
+  <em>not</em> cover every source of error, so the true value can lie
+  outside it.</p>
+</div>
+{% endif %}
+<div class="grid">
+  {% include "metrics/_card.html" with c=cards.gap_cost %}
+  {% include "metrics/_card.html" with c=cards.gap_pop %}
+  {% include "metrics/_card.html" with c=cards.cpu %}
+</div>
+
+<h3>How the estimate is built</h3>
+<ol class="method">
+  <li><strong>Population.</strong> Uninsured adults 18-64 at or below 138% of
+  the poverty line, by state and year (Census SAHIE), multiplied by the share
+  of the year the state had <em>not</em> expanded Medicaid (0 once fully
+  expanded, 1 if never, partial in the adoption year). 138% of poverty is the
+  ACA expansion's income limit, so this covers both the "coverage gap"
+  (below 100%) and the 100-138% group.</li>
+  <li><strong>Cost per uninsured person.</strong> Hospital uncompensated care
+  (CMS cost reports) summed over states that had not expanded at all that
+  year, divided by their uninsured people under 65. <em>Low</em> uses charity
+  care only; <em>high</em> uses charity care plus bad debt.</li>
+  <li><strong>Gap cost</strong> = population &times; cost per uninsured.
+  Low = low population &times; low cost; high = high population &times; high
+  cost; midpoint uses the average of the two costs. The midpoint is a
+  convenience, not a best guess.</li>
+</ol>
+<p>Known limits: some uninsured people in this income range were already
+eligible for Medicaid or are ineligible immigrants (overstates); unpaid care
+by non-hospital providers is excluded (understates); everyone uninsured is
+assumed to cost the same on average; and the hospital form changed in FY2017
+so the two sides of the break are not strictly comparable. Hospital data end
+in {{ gap.year|default:"2024" }}, so later years are missing, not zero.</p>
+
+<h3>Check against a published count</h3>
+<p>KFF counts only adults below 100% of poverty in the coverage gap, and only
+for some states. Our population includes the 100-138% group too, so its range
+should be at least KFF's figure.</p>
+<div class="table-wrap">
+<table>
+  <caption>2024 coverage-gap adults: KFF versus this project's gap population (people)</caption>
+  <thead><tr><th scope="col">Geography</th><th scope="col">KFF (below 100%)</th><th scope="col">Ours, low</th><th scope="col">Ours, mid</th><th scope="col">Ours, high</th><th scope="col">Consistent?</th></tr></thead>
+  <tbody>
+  {% for r in validation %}
+    <tr><th scope="row">{{ r.geo }}</th><td>{{ r.kff|floatformat:"0g" }}</td><td>{{ r.low|floatformat:"0g" }}</td><td>{{ r.mid|floatformat:"0g" }}</td><td>{{ r.high|floatformat:"0g" }}</td><td>{% if r.consistent %}yes{% else %}no{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="note">KFF's national figure covers all states; the state rows are the
+eight non-expansion states for which KFF publishes a count.
+<a href="https://www.kff.org/affordable-care-act/state-indicator/characteristics-of-poor-uninsured-adults-ages-19-64-in-the-aca-coverage-gap/">KFF source</a>.</p>
+
+<h3>Published one-off estimates (reference points only)</h3>
+<p>These are other people's published figures, each measuring something
+different from our estimate. They are shown for context and are never
+combined with the series above.</p>
+<div class="table-wrap">
+<table>
+  <caption>Published estimates, each verified against its source page</caption>
+  <thead><tr><th scope="col">Source</th><th scope="col">Figure</th><th scope="col">What it measures</th><th scope="col">Period</th></tr></thead>
+  <tbody>
+  {% for p in published %}
+    <tr>
+      <th scope="row"><a href="{{ p.url }}">{{ p.source }}</a><br><span class="note">{{ p.title }}</span></th>
+      <td>${{ p.value_usd_billions }} billion</td>
+      <td>{{ p.measures }}. <span class="note">{{ p.caveat }}</span></td>
+      <td>{{ p.period }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

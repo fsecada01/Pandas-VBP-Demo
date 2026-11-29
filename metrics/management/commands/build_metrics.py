@@ -1,0 +1,42 @@
+from django.conf import settings
+from django.core.management.base import BaseCommand
+
+from metrics import pipeline
+
+STEPS = {
+    "reference": lambda raw: pipeline.build_reference(),
+    "enrollment": pipeline.build_enrollment,
+    "cms64": pipeline.build_cms64,
+    "hcris": pipeline.build_hcris,
+    "sahie": pipeline.build_sahie,
+    "acs": pipeline.build_acs,
+    "costs": pipeline.build_costs,
+    "gap": lambda raw: pipeline.build_gap(),
+}
+
+
+class Command(BaseCommand):
+    help = (
+        "Transform cached raw files (data/raw) into processed tables in the "
+        "database. Steps whose raw input is missing are skipped with a reason."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--only",
+            nargs="*",
+            choices=list(STEPS),
+            help="run only these steps",
+        )
+
+    def handle(self, *args, **opts):
+        raw = settings.RAW_DATA_DIR
+        for name in opts["only"] or STEPS:
+            try:
+                n = STEPS[name](raw)
+            except pipeline.StepSkipped as exc:
+                self.stdout.write(
+                    self.style.WARNING(f"{name}: skipped - {exc}")
+                )
+                continue
+            self.stdout.write(self.style.SUCCESS(f"{name}: {n} rows"))
